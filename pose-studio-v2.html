@@ -118,12 +118,24 @@
 
         <div class="panel-block">
           <div class="panel-head">
+            <span class="panel-title">Senjata</span>
+          </div>
+          <div class="seg" id="weaponSeg">
+            <button type="button" class="seg-btn active" data-weapon="none"><span>Kosong</span></button>
+            <button type="button" class="seg-btn" data-weapon="star_staff"><span>Staff</span></button>
+            <button type="button" class="seg-btn" data-weapon="scythe"><span>Scythe</span></button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="panel-head">
             <span class="panel-title">Klip OriginClip</span>
             <span class="panel-title" id="clipCountTag" style="color:var(--text-dim)">7 KLIP</span>
           </div>
           <div class="seg clip-cat-tabs" id="clipCatSeg">
             <button type="button" class="seg-btn active" data-cat="gerak"><span>Gerak</span></button>
             <button type="button" class="seg-btn" data-cat="bertahan"><span>Bertahan</span></button>
+            <button type="button" class="seg-btn" data-cat="serang"><span>Serang</span></button>
             <button type="button" class="seg-btn" data-cat="lama"><span>Lama</span></button>
           </div>
           <div class="clip-grid" id="clipSeg"></div>
@@ -133,11 +145,12 @@
           <div class="panel-head">
             <span class="panel-title">Layer Debug</span>
           </div>
-          <div class="seg grid-2" id="debugSeg">
-            <button type="button" class="seg-btn toggle-on" data-layer="grid"><span>Grid 6-Head</span></button>
+          <div class="seg grid-3" id="debugSeg">
+            <button type="button" class="seg-btn toggle-on" data-layer="grid"><span>Grid 6H</span></button>
             <button type="button" class="seg-btn toggle-on" data-layer="ik"><span>IK Target</span></button>
             <button type="button" class="seg-btn toggle-on" data-layer="anchors"><span>Anchors</span></button>
-            <button type="button" class="seg-btn toggle-on" data-layer="spring"><span>Spring Hair/Cape</span></button>
+            <button type="button" class="seg-btn toggle-on" data-layer="spring"><span>Spring</span></button>
+            <button type="button" class="seg-btn toggle-on" data-layer="smear"><span>Smear</span></button>
           </div>
         </div>
 
@@ -185,8 +198,10 @@
   <script src="js/anim-v2.js"></script>
   <script src="js/sample-clips-v2.js"></script>
   <script src="js/clips-core-v2.js"></script>
+  <script src="js/clips-combat-v2.js"></script>
   <script src="js/render-core-v2.js"></script>
   <script src="js/render-body-v2.js"></script>
+  <script src="js/render-weapons-v2.js"></script>
   <script>
     (function () {
       'use strict';
@@ -195,6 +210,7 @@
       const Anim = window.AHO.AnimV2;
       const Rig = window.AHO.RigAdapter;
       const BodyV2 = window.AHO.RenderBodyV2;
+      const WeapV2 = window.AHO.RenderWeaponsV2;
 
       const canvas = document.getElementById('studioCanvas');
       const ctx = canvas.getContext('2d');
@@ -242,6 +258,22 @@
           { id: 'knockdown', label: 'Down' },
           { id: 'getup_flip', label: 'Getup' }
         ],
+        serang: [
+          { header: 'Kosong' },
+          { id: 'unarmed_1', label: 'Jab' },
+          { id: 'unarmed_2', label: 'Hook' },
+          { id: 'unarmed_3', label: 'Upper' },
+          { header: 'Star Staff' },
+          { id: 'staff_idle', label: 'Idle' },
+          { id: 'staff_1', label: 'Thrust' },
+          { id: 'staff_2', label: 'Sweep' },
+          { id: 'staff_3', label: 'Slam' },
+          { header: 'Scythe' },
+          { id: 'scythe_idle', label: 'Idle' },
+          { id: 'scythe_1', label: 'Reap' },
+          { id: 'scythe_2', label: 'Hook' },
+          { id: 'scythe_3', label: 'Cleave' }
+        ],
         lama: [
           { id: 'idle_breath', label: 'Idle B' },
           { id: 'walk_loop', label: 'Walk L' },
@@ -280,7 +312,8 @@
           grid: true,
           ik: true,
           anchors: true,
-          spring: true
+          spring: true,
+          smear: true
         },
         ovActive: {
           hipY: false,
@@ -778,8 +811,24 @@
 
         drawGridAndGuides(floorY, state.viewW, state.viewH);
 
+        const activeClip = Anim.getClip(state.clipId);
+
         for (let i = 0; i < drawList.length; i++) {
           const item = drawList[i];
+          if (!item.actor.smearTrail) {
+            item.actor.smearTrail = WeapV2.createSmearTrail();
+          }
+          if (state.layers.smear && activeClip) {
+            WeapV2.drawSmearForActor(ctx, item.actor.smearTrail, item.actor, activeClip, player.t, {
+              enabled: state.layers.smear,
+              weaponId: state.weapon,
+              theme: state.theme,
+              paused: player.paused || isScrubbing
+            });
+          } else if (item.actor.smearTrail) {
+            WeapV2.clearSmearTrail(item.actor.smearTrail);
+          }
+
           if (state.renderMode === 'mannequin' || state.renderMode === 'combo') {
             BodyV2.drawMannequin(ctx, item.actor.skel, {
               theme: state.theme,
@@ -788,6 +837,10 @@
               capeChain: item.actor.cape,
               floorY
             });
+            // Draw placeholder weapon locked to weaponGripF->weaponTipF
+            if (state.weapon && state.weapon !== 'none') {
+              WeapV2.drawWeapon(ctx, item.actor.skel, state.weapon, { theme: state.theme });
+            }
             // Keep caption underneath feet in mannequin mode
             if (item.label && state.renderMode === 'mannequin') {
               ctx.save();
@@ -806,6 +859,9 @@
             }
           }
           if (state.renderMode === 'rig') {
+            if (state.weapon && state.weapon !== 'none') {
+              WeapV2.drawWeapon(ctx, item.actor.skel, state.weapon, { theme: state.theme });
+            }
             drawSkeletonDebug(item.actor, item.label);
           } else if (state.renderMode === 'combo') {
             ctx.save();
@@ -878,6 +934,25 @@
         resetSprings();
       });
 
+      function setWeaponUI(wId) {
+        state.weapon = wId === 'star_staff' || wId === 'scythe' ? wId : 'none';
+        document.querySelectorAll('#weaponSeg .seg-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-weapon') === state.weapon);
+        });
+      }
+
+      function autoWeaponForClip(clipId) {
+        if (!clipId) return null;
+        if (clipId.startsWith('staff_')) return 'star_staff';
+        if (clipId.startsWith('scythe_')) return 'scythe';
+        if (clipId.startsWith('unarmed_')) return 'none';
+        return null;
+      }
+
+      bindSegmented('weaponSeg', 'weapon', (val) => {
+        setWeaponUI(val);
+      });
+
       function findClipCategory(clipId) {
         const cats = Object.keys(CLIP_CATEGORIES);
         for (let i = 0; i < cats.length; i++) {
@@ -891,11 +966,19 @@
 
       function renderClipButtons() {
         const list = CLIP_CATEGORIES[state.clipCat] || CLIP_CATEGORIES.gerak;
-        clipCountTag.textContent = `${list.length} KLIP`;
+        let clipCount = 0;
         clipSeg.className = state.clipCat === 'lama' ? 'clip-grid grid-legacy' : 'clip-grid';
         clipSeg.innerHTML = '';
         for (let i = 0; i < list.length; i++) {
           const item = list[i];
+          if (item.header) {
+            const lbl = document.createElement('div');
+            lbl.className = 'clip-group-label';
+            lbl.textContent = item.header;
+            clipSeg.appendChild(lbl);
+            continue;
+          }
+          clipCount++;
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = item.id === state.clipId ? 'seg-btn active' : 'seg-btn';
@@ -903,6 +986,7 @@
           btn.innerHTML = `<span>${item.label}</span>`;
           clipSeg.appendChild(btn);
         }
+        clipCountTag.textContent = `${clipCount} KLIP`;
         document.querySelectorAll('#clipCatSeg .seg-btn').forEach((b) => {
           b.classList.toggle('active', b.getAttribute('data-cat') === state.clipCat);
         });
@@ -915,6 +999,8 @@
 
       bindSegmented('clipSeg', 'clip', (val) => {
         state.clipId = val;
+        const autoW = autoWeaponForClip(val);
+        if (autoW != null) setWeaponUI(autoW);
         Anim.setPlayerClip(player, val, true);
         syncTimelineMeta();
       });
@@ -1030,6 +1116,7 @@
           }
           if (opts.camZoom != null) state.camZoom = Number(opts.camZoom) || 1;
           if (opts.camFocusY != null) state.camFocusY = Number(opts.camFocusY);
+          if (opts.dualGap != null) state.dualGap = Number(opts.dualGap) || 0;
           if (opts.layers) {
             Object.keys(opts.layers).forEach((k) => {
               if (k in state.layers) {
@@ -1065,9 +1152,14 @@
           if (opts.clipId) {
             state.clipId = opts.clipId;
             state.clipCat = findClipCategory(opts.clipId);
+            const autoW = autoWeaponForClip(opts.clipId);
+            if (autoW != null) setWeaponUI(autoW);
             Anim.setPlayerClip(player, opts.clipId, true, player.paused ? { blend: false } : undefined);
             renderClipButtons();
             syncTimelineMeta();
+          }
+          if (opts.weapon != null) {
+            setWeaponUI(opts.weapon);
           }
           if (opts.speed != null) {
             player.speed = Number(opts.speed);
@@ -1086,6 +1178,7 @@
           const a = actors[state.rigMode === 'female' ? 'female' : 'male'];
           return {
             rigMode: state.rigMode,
+            weapon: state.weapon,
             facing: state.facing,
             clipId: state.clipId,
             t: player.t,

@@ -744,32 +744,32 @@
         {
           t: 0.0,
           ease: 'easeOutExpo',
-          hip: { x: -0.055, y: 0.068, rot: -0.18 },
+          hip: { x: -0.048, y: 0.068, rot: -0.08 },
           angles: {
-            spineLower: -0.16, spineMid: -0.18, spineUpper: -0.14,
-            neck: -0.22, head: -0.26,
-            clavicleF: -0.08, shoulderF: -0.34, elbowF: 1.05,
-            clavicleB: -0.10, shoulderB: -0.62, elbowB: 0.92,
-            thighF: 0.55, shinF: -0.45
+            spineLower: -0.08, spineMid: -0.09, spineUpper: -0.06,
+            neck: -0.10, head: -0.10,
+            clavicleF: -0.04, shoulderF: 0.08, elbowF: 1.24,
+            clavicleB: -0.06, shoulderB: -0.28, elbowB: 1.18,
+            thighF: 0.42, shinF: -0.35
           },
-          ikF: { w: 0.15, x: 0.16, y: -0.08, roll: -0.18 },
-          ikB: { w: 1.0, x: -0.148, y: 0, roll: 0.35 },
+          ikF: { w: 1.0, x: 0.150, y: 0, roll: 0.08 },
+          ikB: { w: 1.0, x: -0.148, y: 0, roll: 0.28 },
           hands: { F: 'open', B: 'open' },
           expr: 'hurt'
         },
         {
           t: 0.26,
           ease: 'easeOutCubic',
-          hip: { x: -0.082, y: 0.086, rot: -0.28 },
+          hip: { x: -0.072, y: 0.088, rot: -0.12 },
           angles: {
-            spineLower: -0.20, spineMid: -0.22, spineUpper: -0.16,
-            neck: -0.28, head: -0.32,
-            shoulderF: -0.46, elbowF: 0.88,
-            shoulderB: -0.78, elbowB: 0.72,
-            thighF: 0.62, shinF: -0.52
+            spineLower: -0.10, spineMid: -0.11, spineUpper: -0.08,
+            neck: -0.12, head: -0.12,
+            shoulderF: -0.06, elbowF: 1.10,
+            shoulderB: -0.44, elbowB: 1.02,
+            thighF: 0.48, shinF: -0.42
           },
-          ikF: { w: 0.0, x: 0.18, y: -0.10, roll: -0.22 },
-          ikB: { w: 1.0, x: -0.155, y: 0, roll: 0.42 },
+          ikF: { w: 1.0, x: 0.162, y: 0, roll: 0.14 },
+          ikB: { w: 1.0, x: -0.155, y: 0, roll: 0.34 },
           hands: { F: 'open', B: 'claw' },
           expr: 'hurt'
         },
