@@ -178,22 +178,8 @@
     ctx.save();
     traceLimbPath();
 
-    // Base fill using cached directional gradient (front lit -> back shade)
-    const gx0 = B.x + bnx * (spec.rBF + 6);
-    const gy0 = B.y + bny * (spec.rBF + 6);
-    const gx1 = B.x - bnx * (spec.rBB + 6);
-    const gy1 = B.y - bny * (spec.rBB + 6);
-    ctx.fillStyle = RC.getCachedLinearGrad3(
-      ctx,
-      isBack ? 'limbB' : 'limbF',
-      gx0,
-      gy0,
-      gx1,
-      gy1,
-      base,
-      base,
-      shade
-    );
+    // Clean 2-tone anime base fill (matches torso & hipBridge seamlessly with zero gradient step)
+    ctx.fillStyle = base;
     ctx.fill();
 
     // Clip internal 2-tone cel shadow strip + rim highlight
@@ -513,9 +499,25 @@
    * termasuk lengkungan S-curve tulang belakang, bahu/trapezius melandai,
    * leher, dan bayangan AO dagu.
    */
-  function drawTorsoAndNeck(ctx, s, pal, isFemale, lineW) {
+  function computeHipFlexion(s) {
+    const wx = s.pelvis.x - s.waist.x;
+    const wy = s.pelvis.y - s.waist.y;
+    const wl = Math.hypot(wx, wy) || 1;
+    const tx = s.kneeF.x - s.hipF.x;
+    const ty = s.kneeF.y - s.hipF.y;
+    const tl = Math.hypot(tx, ty) || 1;
+    const dot = RC.clamp((wx / wl) * (tx / tl) + (wy / wl) * (ty / tl), -1, 1);
+    const ang = Math.acos(dot);
+    return {
+      ang,
+      amt: RC.clamp((ang - 0.14) / 1.45, 0, 1)
+    };
+  }
+
+  function drawTorsoAndNeck(ctx, s, pal, isFemale, lineW, bustScale, spring) {
     const f = s.facing === -1 ? -1 : 1;
     const h = s.worldHeight;
+    const bScale = isFemale ? Math.max(0, bustScale != null ? bustScale : 1.0) : 0;
 
     const pelvis = s.pelvis;
     const waist = s.waist;
@@ -529,15 +531,23 @@
     const nChs = normalTowardFront(neck.x - chest.x, neck.y - chest.y, -f);
     const nNck = normalTowardFront(head.x - neck.x, head.y - neck.y, -f);
 
-    // Note: upward spine tangent has (-ty, tx) pointing LEFT in screen space.
-    // Negating f above ensures n*.x points forward toward facing!
+    // Upward unit vector along chest segment (spine points up: nChs.tx, nChs.ty)
+    const upX = nChs.tx;
+    const upY = nChs.ty;
+
+    // Visual-only bust spring displacement (local facing coords -> world chest frame)
+    const spF = bScale > 0 && spring && Number.isFinite(spring.dx) ? spring.dx * Math.min(1.3, bScale) : 0;
+    const spD = bScale > 0 && spring && Number.isFinite(spring.dy) ? spring.dy * Math.min(1.3, bScale) : 0;
+    const spWorldX = nChs.x * spF - upX * spD;
+    const spWorldY = nChs.y * spF - upY * spD;
+
     const prof = isFemale
       ? {
-          pelF: h * 0.056, pelB: h * 0.062,
-          waiF: h * 0.036, waiB: h * 0.037,
-          chsF: h * 0.072, chsB: h * 0.044,
-          trpF: h * 0.030, trpB: h * 0.036,
-          neckR: h * 0.025
+          pelF: h * 0.056, pelB: h * 0.068,
+          waiF: h * 0.036, waiB: h * 0.038,
+          chsF: h * 0.056, chsB: h * 0.044,
+          trpF: h * 0.028, trpB: h * 0.036,
+          neckR: h * 0.024
         }
       : {
           pelF: h * 0.054, pelB: h * 0.058,
@@ -552,8 +562,8 @@
     const pelFy = pelvis.y + nPel.y * prof.pelF;
     const pelBx = pelvis.x - nPel.x * prof.pelB;
     const pelBy = pelvis.y - nPel.y * prof.pelB;
-    const crotchX = pelvis.x - nPel.tx * (h * 0.040);
-    const crotchY = pelvis.y - nPel.ty * (h * 0.040);
+    const crotchX = pelvis.x - nPel.tx * (h * 0.028);
+    const crotchY = pelvis.y - nPel.ty * (h * 0.028);
 
     const waiFx = waist.x + nWai.x * prof.waiF;
     const waiFy = waist.y + nWai.y * prof.waiF;
@@ -566,7 +576,7 @@
     const chsBy = chest.y - nChs.y * prof.chsB;
 
     const trpFx = neck.x + nNck.x * prof.trpF;
-    const trpFy = neck.y + nNck.y * prof.trpF + h * 0.008;
+    const trpFy = neck.y + nNck.y * prof.trpF + h * 0.006;
     const trpBx = neck.x - nNck.x * prof.trpB;
     const trpBy = neck.y - nNck.y * prof.trpB + h * 0.010;
 
@@ -578,22 +588,50 @@
     const nTopBx = neckTopX - nNck.x * prof.neckR * 1.02;
     const nTopBy = neckTopY - nNck.y * prof.neckR * 1.02;
 
-    // Mid belly / bust control points for natural S-curve flow
-    const lowFrontX = (pelFx + waiFx) * 0.5 + nPel.x * (isFemale ? h * 0.010 : h * 0.002);
-    const lowFrontY = (pelFy + waiFy) * 0.5 + nPel.y * (isFemale ? h * 0.010 : h * 0.002);
-    const upFrontX = (waiFx + chsFx) * 0.5 + nChs.x * (isFemale ? h * 0.004 : h * 0.008);
-    const upFrontY = (waiFy + chsFy) * 0.5 + nChs.y * (isFemale ? h * 0.004 : h * 0.008);
-    const lowBackX = (pelBx + waiBx) * 0.5 - nPel.x * (isFemale ? h * 0.009 : h * 0.003);
-    const lowBackY = (pelBy + waiBy) * 0.5 - nPel.y * (isFemale ? h * 0.009 : h * 0.003);
-    const upBackX = (waiBx + chsBx) * 0.5 - nChs.x * (isFemale ? h * 0.003 : h * 0.008);
-    const upBackY = (waiBy + chsBy) * 0.5 - nChs.y * (isFemale ? h * 0.003 : h * 0.008);
+    // Smooth back/belly S-curve control points
+    const lowFrontX = (pelFx + waiFx) * 0.5 + nPel.x * (isFemale ? h * 0.009 : h * 0.002);
+    const lowFrontY = (pelFy + waiFy) * 0.5 + nPel.y * (isFemale ? h * 0.009 : h * 0.002);
+    const upFrontX = (waiFx + chsFx) * 0.5 + nChs.x * h * 0.008;
+    const upFrontY = (waiFy + chsFy) * 0.5 + nChs.y * h * 0.008;
+    const lowBackX = (pelBx + waiBx) * 0.5 - nPel.x * (isFemale ? h * 0.015 : h * 0.005);
+    const lowBackY = (pelBy + waiBy) * 0.5 - nPel.y * (isFemale ? h * 0.015 : h * 0.005);
+    const upBackX = (waiBx + chsBx) * 0.5 - nChs.x * (isFemale ? h * 0.002 : h * 0.008);
+    const upBackY = (waiBy + chsBy) * 0.5 - nChs.y * (isFemale ? h * 0.002 : h * 0.008);
+
+    // Sculpted female bust points (natural 3/4 slope from clavicle -> apex -> under-curve -> ribcage)
+    const sternumX = neck.x + (chest.x - neck.x) * 0.44 + nChs.x * (h * 0.044);
+    const sternumY = neck.y + (chest.y - neck.y) * 0.44 + nChs.y * (h * 0.044);
+    const bustTopCtrlX = chest.x + nChs.x * (h * (0.068 + 0.024 * bScale)) + upX * (h * 0.032) + spWorldX * 0.45;
+    const bustTopCtrlY = chest.y + nChs.y * (h * (0.068 + 0.024 * bScale)) + upY * (h * 0.032) + spWorldY * 0.45;
+    const bustApexX = chest.x + nChs.x * (h * (0.058 + 0.044 * bScale)) - upX * (h * 0.006) + spWorldX;
+    const bustApexY = chest.y + nChs.y * (h * (0.058 + 0.044 * bScale)) - upY * (h * 0.006) + spWorldY;
+    const bustLowCtrlX = chest.x + nChs.x * (h * (0.060 + 0.034 * bScale)) - upX * (h * 0.036) + spWorldX * 0.72;
+    const bustLowCtrlY = chest.y + nChs.y * (h * (0.060 + 0.034 * bScale)) - upY * (h * 0.036) + spWorldY * 0.72;
+    const underBustX = (chest.x + waist.x) * 0.5 + nWai.x * (h * 0.050) + upX * (h * 0.014) + spWorldX * 0.16;
+    const underBustY = (chest.y + waist.y) * 0.5 + nWai.y * (h * 0.050) + upY * (h * 0.014) + spWorldY * 0.16;
+
+    const traceFrontEdge = () => {
+      if (bScale > 0.01) {
+        ctx.quadraticCurveTo(trpFx, trpFy, sternumX, sternumY);
+        ctx.quadraticCurveTo(bustTopCtrlX, bustTopCtrlY, bustApexX, bustApexY);
+        ctx.quadraticCurveTo(bustLowCtrlX, bustLowCtrlY, underBustX, underBustY);
+        ctx.quadraticCurveTo(
+          (underBustX + waiFx) * 0.5 - nWai.x * (h * 0.002),
+          (underBustY + waiFy) * 0.5,
+          waiFx,
+          waiFy
+        );
+      } else {
+        ctx.quadraticCurveTo(trpFx, trpFy, chsFx, chsFy);
+        ctx.quadraticCurveTo(upFrontX, upFrontY, waiFx, waiFy);
+      }
+      ctx.quadraticCurveTo(lowFrontX, lowFrontY, pelFx, pelFy);
+    };
 
     const traceTorso = () => {
       ctx.beginPath();
       ctx.moveTo(nTopFx, nTopFy);
-      ctx.quadraticCurveTo(trpFx, trpFy, chsFx, chsFy);
-      ctx.quadraticCurveTo(upFrontX, upFrontY, waiFx, waiFy);
-      ctx.quadraticCurveTo(lowFrontX, lowFrontY, pelFx, pelFy);
+      traceFrontEdge();
       ctx.quadraticCurveTo(crotchX, crotchY, pelBx, pelBy);
       ctx.quadraticCurveTo(lowBackX, lowBackY, waiBx, waiBy);
       ctx.quadraticCurveTo(upBackX, upBackY, chsBx, chsBy);
@@ -604,39 +642,31 @@
     ctx.save();
     traceTorso();
 
-    const gx0 = chest.x + nChs.x * prof.chsF * 1.1;
-    const gy0 = chest.y + nChs.y * prof.chsF * 1.1;
-    const gx1 = chest.x - nChs.x * prof.chsB * 1.1;
-    const gy1 = chest.y - nChs.y * prof.chsB * 1.1;
-    ctx.fillStyle = RC.getCachedLinearGrad3(
-      ctx,
-      'torso',
-      gx0,
-      gy0,
-      gx1,
-      gy1,
-      pal.skin,
-      pal.skin,
-      pal.skinShade
-    );
+    // Clean 2-tone anime base fill (matches hipBridge & thighF seamlessly)
+    ctx.fillStyle = pal.skin;
     ctx.fill();
 
-    // Clipped 2-tone cel shadow, AO under chin, and rim highlight
+    // Clipped 2-tone cel shadow, AO under chin/bust, and rim highlight
     ctx.save();
     traceTorso();
     ctx.clip();
 
-    // Rear cel-shadow wedge
+    // Continuous rear cel-shadow wedge (extends cleanly past glute/crotch)
     ctx.fillStyle = pal.isShadow ? pal.skinDeep : pal.skinShade;
     ctx.beginPath();
     ctx.moveTo(nTopBx, nTopBy);
     ctx.quadraticCurveTo(trpBx, trpBy, chsBx, chsBy);
     ctx.quadraticCurveTo(upBackX, upBackY, waiBx, waiBy);
     ctx.quadraticCurveTo(lowBackX, lowBackY, pelBx, pelBy);
-    ctx.lineTo(pelBx - nPel.x * (h * 0.02), pelBy + h * 0.06);
-    ctx.lineTo(pelvis.x + nPel.x * (h * 0.006), crotchY + h * 0.05);
-    ctx.lineTo(pelvis.x - nPel.x * (h * 0.006), pelvis.y - nPel.y * (h * 0.006));
-    ctx.quadraticCurveTo(waist.x - nWai.x * (h * 0.006), waist.y - nWai.y * (h * 0.006), chest.x - nChs.x * (h * 0.010), chest.y - nChs.y * (h * 0.010));
+    ctx.lineTo(pelBx - nPel.x * (h * 0.025), pelBy + h * 0.07);
+    ctx.lineTo(pelvis.x + nPel.x * (h * 0.008), crotchY + h * 0.055);
+    ctx.lineTo(pelvis.x - nPel.x * (h * 0.004), pelvis.y - nPel.y * (h * 0.004));
+    ctx.quadraticCurveTo(
+      waist.x - nWai.x * (h * 0.004),
+      waist.y - nWai.y * (h * 0.004),
+      chest.x - nChs.x * (h * 0.008),
+      chest.y - nChs.y * (h * 0.008)
+    );
     ctx.lineTo(neckTopX, neckTopY);
     ctx.closePath();
     ctx.fill();
@@ -651,57 +681,257 @@
     ctx.closePath();
     ctx.fill();
 
-    // Subtle under-chest contour shadow
-    ctx.fillStyle = pal.aoColor;
-    ctx.beginPath();
-    ctx.moveTo(chsFx, chsFy);
-    ctx.quadraticCurveTo(
-      (chsFx + waiFx) * 0.52,
-      (chsFy + waiFy) * 0.50 + h * 0.008,
-      waist.x + nWai.x * prof.waiF * 0.15,
-      (chest.y + waist.y) * 0.5 + h * 0.012
-    );
-    ctx.lineTo(chsFx - nChs.x * h * 0.012, chsFy + h * 0.022);
-    ctx.closePath();
-    ctx.fill();
+    // Volume cel-shading beneath bust/chest curve
+    if (bScale > 0.01) {
+      ctx.fillStyle = pal.isShadow ? pal.skinDeep : pal.skinShade;
+      ctx.beginPath();
+      ctx.moveTo(bustApexX, bustApexY);
+      ctx.quadraticCurveTo(bustLowCtrlX, bustLowCtrlY, underBustX, underBustY);
+      ctx.lineTo(underBustX - nChs.x * (h * 0.022), underBustY + upY * (-h * 0.016));
+      ctx.quadraticCurveTo(
+        chest.x + nChs.x * (h * (0.044 + 0.014 * bScale)) - upX * (h * 0.036) + spWorldX * 0.4,
+        chest.y + nChs.y * (h * (0.044 + 0.014 * bScale)) - upY * (h * 0.036) + spWorldY * 0.4,
+        bustApexX - nChs.x * (h * 0.012),
+        bustApexY - upY * (h * 0.006)
+      );
+      ctx.closePath();
+      ctx.fill();
 
-    // Crisp rim highlight along front torso edge
+      // Extra soft AO tucked cleanly directly under the bust arc
+      ctx.fillStyle = pal.aoColor;
+      ctx.beginPath();
+      ctx.moveTo(bustApexX, bustApexY);
+      ctx.quadraticCurveTo(bustLowCtrlX, bustLowCtrlY, underBustX, underBustY);
+      ctx.quadraticCurveTo(
+        (bustLowCtrlX + underBustX) * 0.5 - nChs.x * (h * 0.006),
+        (bustLowCtrlY + underBustY) * 0.5 - upY * (h * 0.015),
+        bustApexX - nChs.x * (h * 0.015),
+        bustApexY - upY * (h * 0.006)
+      );
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = pal.aoColor;
+      ctx.beginPath();
+      ctx.moveTo(chsFx, chsFy);
+      ctx.quadraticCurveTo(
+        (chsFx + waiFx) * 0.52,
+        (chsFy + waiFy) * 0.50 + h * 0.008,
+        waist.x + nWai.x * prof.waiF * 0.15,
+        (chest.y + waist.y) * 0.5 + h * 0.012
+      );
+      ctx.lineTo(chsFx - nChs.x * h * 0.012, chsFy + h * 0.022);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Crisp rim highlight along front torso edge (traces female bust contour cleanly!)
     ctx.strokeStyle = RC.withAlpha(pal.rim, pal.rimAlpha);
-    ctx.lineWidth = Math.max(1.2, lineW * (pal.isShadow ? 1.85 : 1.4));
+    ctx.lineWidth = Math.max(1.2, lineW * (pal.isShadow ? 2.15 : 1.45));
     ctx.beginPath();
     ctx.moveTo(nTopFx, nTopFy);
-    ctx.quadraticCurveTo(trpFx, trpFy, chsFx, chsFy);
-    ctx.quadraticCurveTo(upFrontX, upFrontY, waiFx, waiFy);
-    ctx.quadraticCurveTo(lowFrontX, lowFrontY, pelFx, pelFy);
+    traceFrontEdge();
     ctx.stroke();
 
     ctx.restore();
 
-    // Colored outer lineart
-    traceTorso();
+    // Colored outer lineart — LEAVE bottom hip socket OPEN so legF/hipBridge merge without doll seam!
     ctx.strokeStyle = pal.lineart;
     ctx.lineWidth = lineW;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(nTopFx, nTopFy);
+    traceFrontEdge();
     ctx.stroke();
 
-    // Minimal anatomical contour ticks (collarbone + subtle abdomen/waist curve)
+    ctx.beginPath();
+    ctx.moveTo(pelBx, pelBy);
+    ctx.quadraticCurveTo(lowBackX, lowBackY, waiBx, waiBy);
+    ctx.quadraticCurveTo(upBackX, upBackY, chsBx, chsBy);
+    ctx.quadraticCurveTo(trpBx, trpBy, nTopBx, nTopBy);
+    ctx.stroke();
+
+    // Delicate anatomical interior ticks (classic mode only)
     if (!pal.isShadow) {
       ctx.strokeStyle = pal.seamHint;
-      ctx.lineWidth = lineW * 0.56;
+      ctx.lineWidth = lineW * 0.52;
       // Collarbone hint
       const clx = neck.x + nChs.x * prof.trpF * 0.55;
       const cly = neck.y + h * 0.024;
       ctx.beginPath();
-      ctx.moveTo(clx - nChs.x * h * 0.024, cly - h * 0.004);
-      ctx.quadraticCurveTo(clx, cly + h * 0.008, clx + nChs.x * h * 0.028, cly + h * 0.003);
+      ctx.moveTo(clx - nChs.x * h * 0.022, cly - h * 0.004);
+      ctx.quadraticCurveTo(clx, cly + h * 0.007, clx + nChs.x * h * 0.026, cly + h * 0.002);
       ctx.stroke();
-      // Gentle spine/waist guide crease
-      ctx.beginPath();
-      ctx.moveTo(waist.x + nWai.x * prof.waiF * 0.08, waist.y - h * 0.014);
-      ctx.quadraticCurveTo(waist.x, waist.y + h * 0.016, pelvis.x + nPel.x * h * 0.008, pelvis.y - h * 0.010);
-      ctx.stroke();
+
+      // Soft under-bust volume arc (subtle colored lineart)
+      if (bScale > 0.01) {
+        ctx.strokeStyle = RC.withAlpha(pal.lineart, 0.52);
+        ctx.lineWidth = lineW * 0.48;
+        ctx.beginPath();
+        ctx.moveTo(bustApexX - nChs.x * (h * 0.024) - upX * (h * 0.016), bustApexY - nChs.y * (h * 0.024) - upY * (h * 0.016));
+        ctx.quadraticCurveTo(
+          bustLowCtrlX - nChs.x * (h * 0.010),
+          bustLowCtrlY - nChs.y * (h * 0.010),
+          underBustX,
+          underBustY
+        );
+        ctx.stroke();
+      } else {
+        // Gentle abdomen crease for male
+        ctx.beginPath();
+        ctx.moveTo(waist.x + nWai.x * prof.waiF * 0.08, waist.y - h * 0.014);
+        ctx.quadraticCurveTo(waist.x, waist.y + h * 0.016, pelvis.x + nPel.x * h * 0.008, pelvis.y - h * 0.010);
+        ctx.stroke();
+      }
     }
+
+    ctx.restore();
+  }
+
+  /**
+   * Hip Bridge — menyatukan pelvis bawah / glute dengan pangkal paha depan (legF)
+   * secara organik di semua sudut tekukan, plus lipatan tipis inguinal & gluteal
+   * yang opasitas/panjangnya beradaptasi terhadap sudut tekukan paha.
+   */
+  function drawHipBridge(ctx, s, specLeg, pal, isFemale, lineW) {
+    const f = s.facing === -1 ? -1 : 1;
+    const h = s.worldHeight;
+    const flex = computeHipFlexion(s);
+
+    const nPel = normalTowardFront(s.waist.x - s.pelvis.x, s.waist.y - s.pelvis.y, -f);
+    const frThigh = RC.segmentFrame(s.hipF.x, s.hipF.y, s.kneeF.x, s.kneeF.y, f);
+
+    const pelF = h * (isFemale ? 0.056 : 0.054);
+    const pelB = h * (isFemale ? 0.068 : 0.058);
+
+    const pelFx = s.pelvis.x + nPel.x * pelF;
+    const pelFy = s.pelvis.y + nPel.y * pelF;
+    const pelBx = s.pelvis.x - nPel.x * pelB;
+    const pelBy = s.pelvis.y - nPel.y * pelB;
+
+    // Blend seamlessly onto upper front thigh (below socket, well above knee)
+    const tBlend = 0.28;
+    const txMid = s.hipF.x + (s.kneeF.x - s.hipF.x) * tBlend;
+    const tyMid = s.hipF.y + (s.kneeF.y - s.hipF.y) * tBlend;
+    const tfX = txMid + frThigh.nx * (specLeg.rAF * 1.015);
+    const tfY = tyMid + frThigh.ny * (specLeg.rAF * 1.015);
+    const tbX = txMid - frThigh.nx * (specLeg.rAB * 1.00);
+    const tbY = tyMid - frThigh.ny * (specLeg.rAB * 1.00);
+
+    // Rounded glute-to-hamstring curve (smoothly convex, adapts cleanly across crouch & kick)
+    const gluteBulge = h * (isFemale ? 0.018 : 0.009) * (1 - flex.amt * 0.25);
+    const gluteCtrlX = (pelBx + tbX) * 0.5 - nPel.x * gluteBulge;
+    const gluteCtrlY = (pelBy + tbY) * 0.5 - nPel.y * gluteBulge + h * (isFemale ? 0.006 : 0.002);
+
+    // Smooth front hip-to-quad transition
+    const frontCtrlX = (pelFx + tfX) * 0.5 + nPel.x * (h * 0.002) - frThigh.nx * (h * 0.006 * flex.amt);
+    const frontCtrlY = (pelFy + tfY) * 0.5 + nPel.y * (h * 0.002) - frThigh.ny * (h * 0.006 * flex.amt);
+
+    // Exact shadow boundary matching drawTorsoAndNeck (pelvis) & drawContinuousLimb (0.48 * rAB from back edge)
+    const topShX = s.pelvis.x - nPel.x * (h * 0.004);
+    const topShY = s.pelvis.y - nPel.y * (h * 0.004);
+    const botShX = txMid - frThigh.nx * (specLeg.rAB * 0.48);
+    const botShY = tyMid - frThigh.ny * (specLeg.rAB * 0.48);
+
+    // Build closed bridge polygon matching exact top-waist seam & thigh tangent
+    const traceBridge = () => {
+      ctx.beginPath();
+      ctx.moveTo(pelFx, pelFy);
+      ctx.quadraticCurveTo(frontCtrlX, frontCtrlY, tfX, tfY);
+      ctx.lineTo(tbX, tbY);
+      ctx.quadraticCurveTo(gluteCtrlX, gluteCtrlY, pelBx, pelBy);
+      ctx.closePath();
+    };
+
+    ctx.save();
+    traceBridge();
+
+    // Base fill matching exact solid pal.skin (zero seam against torso & front thigh)
+    ctx.fillStyle = pal.skin;
+    ctx.fill();
+
+    // Clipped continuous rear cel-shadow flowing unbroken from pelvis into hamstring
+    ctx.save();
+    traceBridge();
+    ctx.clip();
+    ctx.fillStyle = pal.isShadow ? pal.skinDeep : pal.skinShade;
+    ctx.beginPath();
+    ctx.moveTo(pelBx - nPel.x * 6, pelBy - nPel.y * 6);
+    ctx.lineTo(topShX, topShY);
+    ctx.quadraticCurveTo(
+      (topShX + botShX) * 0.5 - nPel.x * (h * 0.006),
+      (topShY + botShY) * 0.5 - nPel.y * (h * 0.006),
+      botShX,
+      botShY
+    );
+    ctx.lineTo(tbX - frThigh.nx * 6, tbY - frThigh.ny * 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle soft rim along front hip-quad transition
+    ctx.strokeStyle = RC.withAlpha(pal.rim, pal.rimAlpha * 0.90);
+    ctx.lineWidth = Math.max(1.1, lineW * (pal.isShadow ? 2.1 : 1.25));
+    ctx.beginPath();
+    ctx.moveTo(pelFx, pelFy);
+    ctx.quadraticCurveTo(frontCtrlX, frontCtrlY, tfX, tfY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Stroke ONLY the outer perimeter curves (front hip & rear glute)
+    ctx.strokeStyle = pal.lineart;
+    ctx.lineWidth = lineW;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pelFx, pelFy);
+    ctx.quadraticCurveTo(frontCtrlX, frontCtrlY, tfX, tfY);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(pelBx, pelBy);
+    ctx.quadraticCurveTo(gluteCtrlX, gluteCtrlY, tbX, tbY);
+    ctx.stroke();
+
+    // Adaptive thin creases (0.45-0.58x lineW, colored lineart, soft opacity)
+    const ingAlpha = pal.isShadow ? 0.16 + 0.24 * flex.amt : 0.16 + 0.42 * flex.amt;
+    const glutAlpha = pal.isShadow ? 0.18 + 0.20 * flex.amt : 0.20 + 0.36 * flex.amt;
+    const creaseCol = pal.isShadow ? pal.rim : pal.lineart;
+
+    // Inguinal crease (short delicate arc tucked gently inward from front hip crease)
+    const ingStartX = (pelFx + frontCtrlX) * 0.5 - nPel.x * (h * 0.002);
+    const ingStartY = (pelFy + frontCtrlY) * 0.5 + h * 0.002;
+    const ingLen = h * (0.015 + 0.018 * flex.amt);
+    const ingEndX = ingStartX - nPel.x * ingLen + frThigh.tx * (h * 0.006 * flex.amt);
+    const ingEndY = ingStartY + h * (0.008 + 0.004 * flex.amt) + frThigh.ty * (h * 0.006 * flex.amt);
+    ctx.strokeStyle = RC.withAlpha(creaseCol, ingAlpha);
+    ctx.lineWidth = Math.max(0.7, lineW * (0.45 + 0.10 * flex.amt));
+    ctx.beginPath();
+    ctx.moveTo(ingStartX, ingStartY);
+    ctx.quadraticCurveTo(
+      (ingStartX + ingEndX) * 0.5,
+      (ingStartY + ingEndY) * 0.5 + h * 0.003,
+      ingEndX,
+      ingEndY
+    );
+    ctx.stroke();
+
+    // Gluteal fold (short soft curved tick tucked smoothly under buttock swell)
+    const glStartX = (pelBx + gluteCtrlX) * 0.5 + nPel.x * (h * 0.004);
+    const glStartY = (pelBy + gluteCtrlY) * 0.5 + h * (isFemale ? 0.008 : 0.004);
+    const glEndX = glStartX + nPel.x * (h * (isFemale ? 0.018 : 0.012));
+    const glEndY = glStartY - h * 0.002;
+    ctx.strokeStyle = RC.withAlpha(creaseCol, glutAlpha);
+    ctx.lineWidth = Math.max(0.7, lineW * 0.46);
+    ctx.beginPath();
+    ctx.moveTo(glStartX, glStartY);
+    ctx.quadraticCurveTo(
+      (glStartX + glEndX) * 0.5,
+      glStartY + h * 0.004,
+      glEndX,
+      glEndY
+    );
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -1110,12 +1340,15 @@
     }
 
     // 6. Torso, neck, chin AO & 3/4 anime head
-    drawTorsoAndNeck(ctx, skel, pal, isFemale, lineW);
+    const bustScale = o.bustScale != null ? o.bustScale : (isFemale ? 1.0 : 0);
+    const activeSpring = o.showSpring !== false ? skel.bustSpring : null;
+    drawTorsoAndNeck(ctx, skel, pal, isFemale, lineW, bustScale, activeSpring);
     drawHead(ctx, skel, pal, isFemale, lineW);
 
-    // 7. Front leg (F) — foot + continuous thigh-knee-calf
+    // 7. Front leg (F) — foot + continuous thigh-knee-calf + seamless hip-glute bridge
     drawFoot(ctx, skel.ankleF, skel.ballF, skel.toeF, h, pal, false, lineW, f);
     drawContinuousLimb(ctx, skel.hipF, skel.kneeF, skel.ankleF, specs.leg, pal, false, lineW, f);
+    drawHipBridge(ctx, skel, specs.leg, pal, isFemale, lineW);
 
     // 8. Front arm (F) — shoulder bridge + continuous upperArm-elbow-forearm + hand
     drawShoulderBridge(ctx, skel.neck, skel.shoulderF, specs.arm.rAF, h, pal, false, lineW);

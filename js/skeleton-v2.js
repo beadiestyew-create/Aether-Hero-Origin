@@ -316,7 +316,8 @@
       ikDebug: {
         F: { w: 1, roll: 0, target: pt(), ball: pt(), reached: true },
         B: { w: 1, roll: 0, target: pt(), ball: pt(), reached: true }
-      }
+      },
+      bustSpring: createBustSpring()
     };
   }
 
@@ -771,6 +772,160 @@
     };
   }
 
+  /**
+   * Lightweight visual-only 2D damped harmonic spring for female bust secondary motion.
+   * Never modifies bone lengths, joint positions, or RigAdapter bounds.
+   */
+  function createBustSpring() {
+    return {
+      dx: 0,
+      dy: 0,
+      vx: 0,
+      vy: 0,
+      prevChestX: 0,
+      prevChestY: 0,
+      prevVx: 0,
+      prevVy: 0,
+      prevFacing: 1,
+      initialized: false
+    };
+  }
+
+  function resetBustSpring(spring, skel) {
+    if (!spring) return spring;
+    const isFemale = skel && skel.bodyType === 'female';
+    const h = (skel && skel.worldHeight) || BASE_HEIGHT;
+    const restDy = isFemale ? h * 0.0028 : 0;
+    spring.dx = 0;
+    spring.dy = restDy;
+    spring.vx = 0;
+    spring.vy = 0;
+    if (skel && skel.chest) {
+      spring.prevChestX = skel.chest.x;
+      spring.prevChestY = skel.chest.y;
+    }
+    spring.prevVx = 0;
+    spring.prevVy = 0;
+    spring.prevFacing = skel && skel.facing === -1 ? -1 : 1;
+    spring.initialized = Boolean(skel && skel.chest);
+    return spring;
+  }
+
+  function stepBustSpring(skel, dt, enabled) {
+    if (!skel) return null;
+    if (!skel.bustSpring) skel.bustSpring = createBustSpring();
+    const s = skel.bustSpring;
+    const isFemale = skel.bodyType === 'female';
+
+    if (!isFemale || enabled === false) {
+      s.dx = 0;
+      s.dy = 0;
+      s.vx = 0;
+      s.vy = 0;
+      s.prevChestX = skel.chest.x;
+      s.prevChestY = skel.chest.y;
+      s.prevVx = 0;
+      s.prevVy = 0;
+      s.prevFacing = skel.facing === -1 ? -1 : 1;
+      s.initialized = true;
+      return s;
+    }
+
+    const h = Math.max(10, skel.worldHeight || BASE_HEIGHT);
+    const facing = skel.facing === -1 ? -1 : 1;
+    const restDx = 0;
+    const restDy = h * 0.0028; // subtle static gravity sag
+    const maxOffset = h * 0.012; // strictly bounded inside 0.008–0.014 H
+    const chestX = skel.chest.x;
+    const chestY = skel.chest.y;
+
+    // Initialize or handle facing flip cleanly without violent snap
+    if (!s.initialized || s.prevFacing !== facing) {
+      s.dx = Number.isFinite(s.dx) ? clamp(s.dx, -maxOffset, maxOffset) : restDx;
+      s.dy = Number.isFinite(s.dy) ? clamp(s.dy, -maxOffset, maxOffset) : restDy;
+      s.vx = 0;
+      s.vy = 0;
+      s.prevChestX = chestX;
+      s.prevChestY = chestY;
+      s.prevVx = 0;
+      s.prevVy = 0;
+      s.prevFacing = facing;
+      s.initialized = true;
+      return s;
+    }
+
+    // Pause / scrub / dt <= 0: keep stable, zero jitter, zero NaN
+    const stepDt = Number.isFinite(dt) ? clamp(dt, 0, 0.05) : 0;
+    if (stepDt <= 0.00001) {
+      s.prevChestX = chestX;
+      s.prevChestY = chestY;
+      s.prevVx = 0;
+      s.prevVy = 0;
+      if (!Number.isFinite(s.dx) || !Number.isFinite(s.dy)) {
+        s.dx = restDx;
+        s.dy = restDy;
+      }
+      return s;
+    }
+
+    // Compute chest velocity in local facing space (+x forward, +y down)
+    const rawVx = ((chestX - s.prevChestX) / stepDt) * facing;
+    const rawVy = (chestY - s.prevChestY) / stepDt;
+    const cVx = clamp(rawVx, -900, 900);
+    const cVy = clamp(rawVy, -900, 900);
+
+    // Protect against clip-switch teleports
+    const jumpDist = Math.hypot(chestX - s.prevChestX, chestY - s.prevChestY);
+    let cAx = 0;
+    let cAy = 0;
+    if (jumpDist < h * 0.22) {
+      cAx = clamp((cVx - s.prevVx) / stepDt, -3600, 3600);
+      cAy = clamp((cVy - s.prevVy) / stepDt, -3600, 3600);
+    }
+
+    s.prevChestX = chestX;
+    s.prevChestY = chestY;
+    s.prevVx = cVx;
+    s.prevVy = cVy;
+
+    // Critically-high damped harmonic spring (settles cleanly in ~1-2 oscillations)
+    const stiffness = 185;
+    const damping = 19;
+    const inertiaX = 0.0085 * (h / BASE_HEIGHT);
+    const inertiaY = 0.0105 * (h / BASE_HEIGHT);
+    const dragY = 0.0095;
+
+    const subSteps = stepDt > 0.018 ? 2 : 1;
+    const subDt = stepDt / subSteps;
+
+    for (let i = 0; i < subSteps; i++) {
+      const fx = -stiffness * (s.dx - restDx) - damping * s.vx - cAx * inertiaX;
+      const fy = -stiffness * (s.dy - restDy) - damping * s.vy - cAy * inertiaY - cVy * dragY;
+      s.vx += fx * subDt;
+      s.vy += fy * subDt;
+      s.dx += s.vx * subDt;
+      s.dy += s.vy * subDt;
+    }
+
+    if (!Number.isFinite(s.dx) || !Number.isFinite(s.dy) || !Number.isFinite(s.vx) || !Number.isFinite(s.vy)) {
+      s.dx = restDx;
+      s.dy = restDy;
+      s.vx = 0;
+      s.vy = 0;
+    }
+
+    const mag = Math.hypot(s.dx, s.dy);
+    if (mag > maxOffset) {
+      const k = maxOffset / mag;
+      s.dx *= k;
+      s.dy *= k;
+      s.vx *= 0.5;
+      s.vy *= 0.5;
+    }
+
+    return s;
+  }
+
   AHO.SkeletonV2 = {
     BASE_HEIGHT,
     PROPORTIONS,
@@ -787,6 +942,9 @@
     createSpringChain,
     resetSpringChain,
     stepSpringChain,
+    createBustSpring,
+    resetBustSpring,
+    stepBustSpring,
     snapshotSkeleton
   };
 })(window);

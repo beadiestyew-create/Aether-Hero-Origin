@@ -723,6 +723,7 @@
             windX: backSign * 260 + breeze,
             floorY: floorY - 2
           });
+          Skel.stepBustSpring(act.skel, springDt, state.layers.spring);
         }
 
         // Render (with optional camera zoom/pan for close-up inspection)
@@ -1016,6 +1017,9 @@
             ankleBX: a.skel.ankleB.x,
             hipBX: a.skel.hipB.x,
             ikDebug: a.skel.ikDebug,
+            bustSpring: a.skel.bustSpring
+              ? { dx: Number(a.skel.bustSpring.dx.toFixed(4)), dy: Number(a.skel.bustSpring.dy.toFixed(4)) }
+              : { dx: 0, dy: 0 },
             bounds: Rig.getBounds(a),
             beamOrigin: Rig.getBeamOrigin(a, 'weapon'),
             anchorCenter: Rig.getAnchor(a, 'center')
