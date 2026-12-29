@@ -29,7 +29,7 @@
 ## Roadmap Status
 - [x] Tahap 0 — Setup repo baru, `AGENTS.md`, `SKELETON_V2_BLUEPRINT.md`, & pembersihan `LEGACY_SYSTEMS.md`
 - [x] Tahap 1 — Engine Skeleton V2 + Pose Studio V2 (sandbox *slow-motion* `0.25×`)
-- [ ] Tahap 2 — Renderer Anatomi V2 (*sculpted bezier*, *colored lineart*, 2-tone shading) + manekin uji
+- [x] Tahap 2 — Renderer Anatomi V2 (*sculpted bezier*, *colored lineart*, 2-tone shading) + manekin uji
 - [ ] Tahap 3 — Core Moveset Bela Diri (*anticipation → snap → recovery*) + 2 gaya senjata (`star_staff`, `scythe`)
 - [ ] Tahap 4 — Porting sistem tempur V1 via `RigAdapter` (Tier, Mastery, Sorcery, Traits, AI, Audio, VFX)
 - [ ] Tahap 5 — Rakit 2 Hero Inti Base (Andre & Yaya Killer)

@@ -12,7 +12,7 @@
       <div class="brand-wrap">
         <div class="brand-badge"><span>Skeleton V2</span></div>
         <div class="brand-title">Pose Studio V2</div>
-        <div class="brand-sub">Sandbox Rig · 2-Bone IK · Foot Roll · Spring</div>
+        <div class="brand-sub">Anatomi Manekin · 2-Bone IK · Foot Roll · Spring</div>
       </div>
       <div class="topbar-meta">
         <div class="pill" id="phasePill"><span>FASE: <strong id="phaseText">IDLE</strong></span></div>
@@ -35,12 +35,11 @@
           <div class="event-toast" id="eventToast"><span id="eventToastText">EVENT</span></div>
 
           <div class="legend-strip">
+            <span><i class="legend-dot" style="background:#efd6c6"></i>Manekin F / <i class="legend-dot" style="background:#cca392"></i>B</span>
             <span><i class="legend-dot" style="background:#f5c442"></i>Spine (3 ruas)</span>
-            <span><i class="legend-dot" style="background:#f8fafc"></i>Sisi Depan (F)</span>
-            <span><i class="legend-dot" style="background:#64748b"></i>Sisi Belakang (B)</span>
-            <span><i class="legend-dot" style="background:#38bdf8"></i>IK Target F/B</span>
+            <span><i class="legend-dot" style="background:#38bdf8"></i>IK Target</span>
             <span><i class="legend-dot" style="background:#34d399"></i>Anchor</span>
-            <span><i class="legend-dot" style="background:#fb7185"></i>Spring Hair/Cape</span>
+            <span><i class="legend-dot" style="background:#fb7185"></i>Spring Ribbon</span>
           </div>
         </div>
 
@@ -74,6 +73,27 @@
       </section>
 
       <aside class="sidebar">
+        <div class="panel-block">
+          <div class="panel-head">
+            <span class="panel-title">Mode Render</span>
+          </div>
+          <div class="seg" id="renderModeSeg">
+            <button type="button" class="seg-btn active" data-render-mode="mannequin"><span>Manekin</span></button>
+            <button type="button" class="seg-btn" data-render-mode="rig"><span>Rangka</span></button>
+            <button type="button" class="seg-btn" data-render-mode="combo"><span>Gabung</span></button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="panel-head">
+            <span class="panel-title">Tema Manekin</span>
+          </div>
+          <div class="seg" id="themeSeg">
+            <button type="button" class="seg-btn active" data-theme="classic"><span>Klasik</span></button>
+            <button type="button" class="seg-btn" data-theme="shadow"><span>Shadow</span></button>
+          </div>
+        </div>
+
         <div class="panel-block">
           <div class="panel-head">
             <span class="panel-title">Proporsi Rig</span>
@@ -162,6 +182,8 @@
   <script src="js/skeleton-v2.js"></script>
   <script src="js/anim-v2.js"></script>
   <script src="js/sample-clips-v2.js"></script>
+  <script src="js/render-core-v2.js"></script>
+  <script src="js/render-body-v2.js"></script>
   <script>
     (function () {
       'use strict';
@@ -169,6 +191,7 @@
       const Skel = window.AHO.SkeletonV2;
       const Anim = window.AHO.AnimV2;
       const Rig = window.AHO.RigAdapter;
+      const BodyV2 = window.AHO.RenderBodyV2;
 
       const canvas = document.getElementById('studioCanvas');
       const ctx = canvas.getContext('2d');
@@ -213,9 +236,14 @@
 
       // State
       const state = {
+        renderMode: 'mannequin', // 'mannequin' | 'rig' | 'combo'
+        theme: 'classic', // 'classic' | 'shadow'
         rigMode: 'male', // 'male' | 'female' | 'both'
         facing: 1,
         clipId: 'idle_breath',
+        camZoom: 1.0,
+        camFocusY: 0.48,
+        dualGap: 0,
         layers: {
           grid: true,
           ik: true,
@@ -647,7 +675,7 @@
         const drawList = [];
 
         if (state.rigMode === 'both') {
-          const offset = Math.min(185, state.viewW * 0.22);
+          const offset = state.dualGap > 0 ? state.dualGap : Math.min(185, state.viewW * 0.22);
           actors.male.x = cx - offset;
           actors.male.y = floorY;
           actors.male.facing = state.facing;
@@ -697,12 +725,57 @@
           });
         }
 
-        // Render
+        // Render (with optional camera zoom/pan for close-up inspection)
         ctx.clearRect(0, 0, state.viewW, state.viewH);
-        drawGridAndGuides(floorY, state.viewW, state.viewH);
-        for (let i = 0; i < drawList.length; i++) {
-          drawSkeletonDebug(drawList[i].actor, drawList[i].label);
+        const zoom = state.camZoom || 1;
+        const focusY = state.viewH * (state.camFocusY != null ? state.camFocusY : 0.48);
+
+        ctx.save();
+        if (Math.abs(zoom - 1) > 0.001) {
+          ctx.translate(cx, state.viewH * 0.5);
+          ctx.scale(zoom, zoom);
+          ctx.translate(-cx, -focusY);
         }
+
+        drawGridAndGuides(floorY, state.viewW, state.viewH);
+
+        for (let i = 0; i < drawList.length; i++) {
+          const item = drawList[i];
+          if (state.renderMode === 'mannequin' || state.renderMode === 'combo') {
+            BodyV2.drawMannequin(ctx, item.actor.skel, {
+              theme: state.theme,
+              showSpring: state.layers.spring,
+              hairChain: item.actor.hair,
+              capeChain: item.actor.cape,
+              floorY
+            });
+            // Keep caption underneath feet in mannequin mode
+            if (item.label && state.renderMode === 'mannequin') {
+              ctx.save();
+              ctx.font = '700 11px ui-monospace, Menlo, monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = '#f5c442';
+              ctx.fillText(item.label, item.actor.skel.root.x, floorY + 22);
+              ctx.fillStyle = '#8ea1c4';
+              ctx.font = '10px ui-monospace, Menlo, monospace';
+              ctx.fillText(
+                `scale=${item.actor.scale.toFixed(2)} · bounds r=${Rig.getBounds(item.actor).radius} h=${Math.round(Rig.getBounds(item.actor).height)}`,
+                item.actor.skel.root.x,
+                floorY + 36
+              );
+              ctx.restore();
+            }
+          }
+          if (state.renderMode === 'rig') {
+            drawSkeletonDebug(item.actor, item.label);
+          } else if (state.renderMode === 'combo') {
+            ctx.save();
+            ctx.globalAlpha = 0.72;
+            drawSkeletonDebug(item.actor, item.label);
+            ctx.restore();
+          }
+        }
+        ctx.restore();
 
         // Update UI readouts
         const clip = Anim.getClip(state.clipId);
@@ -719,7 +792,7 @@
 
         const primary = drawList[0].actor;
         hudRig.innerHTML =
-          `RIG <b>${state.rigMode === 'both' ? 'dual' : primary.bodyType}</b> · facing <b>${state.facing === 1 ? '+1' : '-1'}</b> · expr <b>${primary.skel.expr}</b>`;
+          `MODE <b>${state.renderMode}</b> (${state.theme}) · RIG <b>${state.rigMode === 'both' ? 'dual' : primary.bodyType}</b> · facing <b>${state.facing === 1 ? '+1' : '-1'}</b> · expr <b>${primary.skel.expr}</b>`;
         hudIK.innerHTML =
           `IK F(w=<b>${pose.ikF.w.toFixed(2)}</b> r=<b>${pose.ikF.roll.toFixed(2)}</b>) · B(w=<b>${pose.ikB.w.toFixed(2)}</b> r=<b>${pose.ikB.roll.toFixed(2)}</b>)`;
 
@@ -745,6 +818,14 @@
           onSelect(val, btn);
         });
       }
+
+      bindSegmented('renderModeSeg', 'render-mode', (val) => {
+        state.renderMode = val;
+      });
+
+      bindSegmented('themeSeg', 'theme', (val) => {
+        state.theme = val === 'shadow' ? 'shadow' : 'classic';
+      });
 
       bindSegmented('rigSeg', 'rig', (val) => {
         state.rigMode = val;
@@ -855,6 +936,29 @@
       // Expose lightweight debug hook for Playwright verification
       window.__POSE_STUDIO__ = {
         setState(opts) {
+          if (opts.renderMode) {
+            state.renderMode = opts.renderMode;
+            document.querySelectorAll('#renderModeSeg .seg-btn').forEach((b) => {
+              b.classList.toggle('active', b.getAttribute('data-render-mode') === opts.renderMode);
+            });
+          }
+          if (opts.theme) {
+            state.theme = opts.theme === 'shadow' ? 'shadow' : 'classic';
+            document.querySelectorAll('#themeSeg .seg-btn').forEach((b) => {
+              b.classList.toggle('active', b.getAttribute('data-theme') === state.theme);
+            });
+          }
+          if (opts.camZoom != null) state.camZoom = Number(opts.camZoom) || 1;
+          if (opts.camFocusY != null) state.camFocusY = Number(opts.camFocusY);
+          if (opts.layers) {
+            Object.keys(opts.layers).forEach((k) => {
+              if (k in state.layers) {
+                state.layers[k] = Boolean(opts.layers[k]);
+                const btn = document.querySelector('#debugSeg button[data-layer="' + k + '"]');
+                if (btn) btn.classList.toggle('toggle-on', state.layers[k]);
+              }
+            });
+          }
           if (opts.rigMode) {
             state.rigMode = opts.rigMode;
             document.querySelectorAll('#rigSeg .seg-btn').forEach((b) => {

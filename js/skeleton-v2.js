@@ -655,13 +655,21 @@
     const len = Math.hypot(dx, dy) || 1;
     const nx = dx / len;
     const ny = dy / len;
+    let cx = anchorX;
+    let cy = anchorY;
     for (let i = 0; i < chain.nodes.length; i++) {
-      const x = anchorX + nx * chain.segLen * i;
-      const y = anchorY + ny * chain.segLen * i;
-      chain.nodes[i].x = x;
-      chain.nodes[i].y = y;
-      chain.nodes[i].px = x;
-      chain.nodes[i].py = y;
+      if (i > 0) {
+        const bend = i * 0.24;
+        const stepX = nx * Math.cos(bend * (nx < 0 ? -1 : 1));
+        const stepY = ny + bend * 0.85;
+        const sl = Math.hypot(stepX, stepY) || 1;
+        cx += (stepX / sl) * chain.segLen;
+        cy += (stepY / sl) * chain.segLen;
+      }
+      chain.nodes[i].x = cx;
+      chain.nodes[i].y = cy;
+      chain.nodes[i].px = cx;
+      chain.nodes[i].py = cy;
     }
     chain.initialized = true;
   }
