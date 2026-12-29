@@ -35,7 +35,7 @@
   - [x] Tahap 3B — Combo tangan kosong, `star_staff`, `scythe`, & *smear*
 - [ ] Tahap 4 — Porting sistem tempur V1 via `RigAdapter` (Tier, Mastery, Sorcery, Traits, AI, Audio, VFX)
   - [x] Tahap 4A — Data 2 Hero Base, Tier/Mastery/Sorcery, 11 Traits, Storage V2, & audit `RigAdapter`
-  - [ ] Tahap 4B — Engine tempur, AI, collision & sorcery proyektil via `RigAdapter`
+  - [x] Tahap 4B — Engine tempur, AI, collision & sorcery proyektil via `RigAdapter`
   - [ ] Tahap 4C — Audio SFX & VFX tanpa `shadowBlur`
 - [ ] Tahap 5 — Rakit 2 Hero Inti Base (Andre & Yaya Killer)
 - [ ] Tahap 6 — UI Navy-Kuning *Slanted* & Deploy Preview

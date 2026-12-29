@@ -1,0 +1,1158 @@
+/**
+ * js/engine-v2.js — Aether Hero: Origin (Tahap 4B)
+ * Core Combat Engine V2 (100% headless — tanpa DOM, Canvas, maupun rAF).
+ *
+ * Seluruh hitbox, radius badan, jangkauan serang, anchor senjata, serta pemetaan
+ * waktu klip (`hitOn`, `hitOff`, `cancelOn`, `smearOn`, `smearOff`) wajib melalui
+ * `window.AHO.RigAdapter` (Single Source of Truth).
+ *
+ * Global namespace: window.AHO.EngineV2.
+ */
+(function (global) {
+  'use strict';
+
+  const AHO = (global.AHO = global.AHO || {});
+
+  const WORLD_W = 2200;
+  const WORLD_H = 1050;
+  const FLOOR_Y = 900;
+  const CEIL_Y = 24;
+  const WALL_PAD = 24;
+  const DUEL_TIMEOUT = 240;
+
+  const GRAVITY_UP = 2100;
+  const GRAVITY_DOWN = 3350;
+  const GRAVITY_TUMBLE_DOWN = 3700;
+
+  const COSTS = Object.freeze({
+    basic: 0,
+    sig: 25,
+    ult: 65,
+    dash: 8,
+    vanish: 12
+  });
+
+  const BASE_CD = Object.freeze({
+    basic: 0.34,
+    dash: 0.92,
+    jump: 0.16,
+    parry: 1.55
+  });
+
+  const EN_GAIN = Object.freeze({
+    hit: 9,
+    clash: 5,
+    swing: 2.2,
+    hurtBasic: 2.2
+  });
+
+  const BALANCE = Object.freeze({
+    meleeBonus: 1.08,
+    sorceryBonus: 1.06,
+    damageTaken: 0.94,
+    cap: 0 // 0 = nonaktif sesuai V1 M2
+  });
+
+  const OVERDRIVE_TABLE = Object.freeze({
+    normal: Object.freeze({ level: 1, label: 'NORMAL', dmg: 1.0, spd: 1.0, en: 1.0, cd: 1.0, heal: 1.0, ls: 1.0 }),
+    od2: Object.freeze({ level: 2, label: 'OD 2×', dmg: 2.0, spd: 1.26, en: 1.9, cd: 1.24, heal: 0.42, ls: 0.34 }),
+    od4: Object.freeze({ level: 4, label: 'OD 4×', dmg: 4.0, spd: 1.46, en: 2.5, cd: 1.42, heal: 0.16, ls: 0.14 })
+  });
+
+  const COMBO_RESET_TIME = 1.35;
+  const COMBO_TAKEN_DECAY = 1.25;
+  const CLASH_PUSH = 320;
+  const DODGE_CD = 1.25;
+  const PARRY_DURATION = 0.30;
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function safeNum(v, fallback) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  function getOverdrive(timeSec) {
+    const t = Math.max(0, safeNum(timeSec, 0));
+    if (t >= 120) return OVERDRIVE_TABLE.od4;
+    if (t >= 60) return OVERDRIVE_TABLE.od2;
+    return OVERDRIVE_TABLE.normal;
+  }
+
+  function getClipSet(weaponId) {
+    if (weaponId === 'star_staff') {
+      return {
+        idle: 'staff_idle',
+        combo: ['staff_1', 'staff_2', 'staff_3']
+      };
+    }
+    if (weaponId === 'scythe') {
+      return {
+        idle: 'scythe_idle',
+        combo: ['scythe_1', 'scythe_2', 'scythe_3']
+      };
+    }
+    return {
+      idle: 'idle_stance',
+      combo: ['unarmed_1', 'unarmed_2', 'unarmed_3']
+    };
+  }
+
+  function distPointToSeg(px, py, ax, ay, bx, by) {
+    const abx = bx - ax;
+    const aby = by - ay;
+    const lenSq = abx * abx + aby * aby;
+    if (lenSq <= 1e-6) return Math.hypot(px - ax, py - ay);
+    const t = clamp(((px - ax) * abx + (py - ay) * aby) / lenSq, 0, 1);
+    const cx = ax + abx * t;
+    const cy = ay + aby * t;
+    return Math.hypot(px - cx, py - cy);
+  }
+
+  function extractEventTime(meta, type, fallback) {
+    if (meta && Array.isArray(meta.events)) {
+      for (let i = 0; i < meta.events.length; i++) {
+        if (meta.events[i] && meta.events[i].type === type) {
+          return safeNum(meta.events[i].t, fallback);
+        }
+      }
+    }
+    return fallback;
+  }
+
+  function extractSmearWindow(meta) {
+    if (!meta || !Array.isArray(meta.events)) return null;
+    let onT = null;
+    let offT = null;
+    for (let i = 0; i < meta.events.length; i++) {
+      const ev = meta.events[i];
+      if (!ev) continue;
+      if (ev.type === 'smearOn' && onT == null) onT = ev.t;
+      else if (ev.type === 'smearOff' && offT == null) offT = ev.t;
+    }
+    if (onT == null || offT == null || offT <= onT) return null;
+    return { onT, offT };
+  }
+
+  function emptyInput() {
+    return { moveX: 0, jump: false, crouch: false, guard: false, attack: false, dash: false };
+  }
+
+  function makeFighter(side, hero, stats, startX, facing, controlMode, Rig) {
+    const weapon = hero.weapon || 'none';
+    const clips = getClipSet(weapon);
+    const f = {
+      side,
+      id: hero.id,
+      name: hero.name,
+      hero,
+      bodyType: hero.bodyType === 'female' ? 'female' : 'male',
+      scale: safeNum(hero.scale, hero.bodyType === 'female' ? 0.98 : 1.04),
+      weapon,
+      weaponLv: stats.weaponLv,
+      weaponMul: stats.weaponMul,
+      archetype: hero.archetype || 'brawler',
+      mobility: hero.mobility || 'grounded',
+      jumpPower: safeNum(hero.jumpPower, 1.0),
+      aura: hero.aura || (side === 'p1' ? '#f5c442' : '#ff4da6'),
+      tier: stats.tier,
+      tierLabel: stats.tierLabel,
+      tierMult: stats.tierMult,
+      mastery: stats.mastery,
+      masteryGrade: stats.masteryGrade,
+      sorcery: stats.sorcery,
+      sorceryRoman: stats.sorceryRoman,
+      power: stats.power,
+      speed: stats.speed,
+      energy: stats.energy,
+      skill: stats.skill,
+      speedRating: stats.speedRating,
+      spdRatio: 1.0,
+      traits: stats.traits.slice(),
+      attributes: stats.attributes.slice(),
+      maxHp: stats.maxHp,
+      hp: stats.maxHp,
+      baseAtk: stats.atk,
+      maxEn: stats.maxEn,
+      en: Math.round(stats.maxEn * 0.45),
+      enRegen: stats.enRegen,
+      totemChance: stats.traits.indexOf('totem') !== -1 ? 100 : 0,
+      // World kinematics
+      x: startX,
+      y: FLOOR_Y,
+      vx: 0,
+      vy: 0,
+      facing,
+      grounded: true,
+      airJumpsLeft: hero.mobility === 'flight' ? 2 : 1,
+      // Combat state
+      control: controlMode === 'human' ? 'human' : 'ai',
+      state: 'neutral', // neutral|walk|run|crouch|guard|dash|attack|parry|hitstun|knockdown|getup|ko
+      clipId: clips.idle,
+      clips,
+      guarding: false,
+      dead: false,
+      hitFlash: 0,
+      invulnTimer: 0,
+      dodgeCd: 0,
+      parryCd: 0,
+      parryT: 0,
+      dashTimer: 0,
+      dashCd: 0,
+      jumpCd: 0,
+      basicCd: 0,
+      hitstunTimer: 0,
+      knockdownTimer: 0,
+      getupTimer: 0,
+      comboStep: 0,
+      comboResetTimer: 0,
+      comboTaken: 0,
+      comboTakenTimer: 0,
+      comboLanded: 0,
+      comboLandedTimer: 0,
+      attack: null, // { clipId, step, elapsed, duration, hitOn, hitOff, cancelOn, smearOn, smearOff, hasHit, bufferedAttack, isHeavy }
+      tumble: false,
+      // AI memory
+      ai: {
+        thinkTimer: 0,
+        decision: 'approach',
+        retreatTimer: 0,
+        guardTimer: 0,
+        strafeBias: side === 'p1' ? 1 : -1
+      },
+      // Input
+      input: emptyInput(),
+      prevAttackDown: false,
+      prevJumpDown: false,
+      prevDashDown: false,
+      // RigAdapter containers
+      animPlayer: null,
+      skel: null,
+      // Match stats
+      stats: {
+        dmg: 0,
+        hits: 0,
+        crits: 0,
+        guards: 0,
+        parries: 0,
+        dodges: 0,
+        clashes: 0,
+        lifesteal: 0,
+        totemUsed: 0
+      }
+    };
+
+    Rig.stepPose(f, clips.idle, 0);
+    return f;
+  }
+
+  class DuelEngine {
+    constructor(opts) {
+      const o = opts || {};
+      const Roster = AHO.RosterV2;
+      const Traits = AHO.TraitsV2;
+      const Rig = AHO.RigAdapter;
+      if (!Roster || !Traits || !Rig) {
+        throw new Error('EngineV2 memerlukan RosterV2, TraitsV2, dan RigAdapter.');
+      }
+      this.Roster = Roster;
+      this.Traits = Traits;
+      this.Rig = Rig;
+
+      this.rng = typeof o.rng === 'function' ? o.rng : Math.random;
+      this.onEvent = typeof o.onEvent === 'function' ? o.onEvent : null;
+      this.equalized = Boolean(o.equalized);
+      this.equalNoPassives = Boolean(this.equalized && o.equalNoPassives);
+      this.timeout = safeNum(o.timeout, DUEL_TIMEOUT);
+
+      const h1 = (typeof o.p1 === 'string' ? Roster.getHero(o.p1) : o.p1) || Roster.getHero('andre');
+      const h2 = (typeof o.p2 === 'string' ? Roster.getHero(o.p2) : o.p2) || Roster.getHero('yaya_killer');
+
+      const s1 = Roster.computeCombatStats(h1, { equalized: this.equalized, equalNoPassives: this.equalNoPassives });
+      const s2 = Roster.computeCombatStats(h2, { equalized: this.equalized, equalNoPassives: this.equalNoPassives });
+
+      const midX = WORLD_W * 0.5;
+      const startGap = 250;
+      this.p1 = makeFighter('p1', h1, s1, midX - startGap * 0.5, 1, o.p1Control || 'ai', Rig);
+      this.p2 = makeFighter('p2', h2, s2, midX + startGap * 0.5, -1, o.p2Control || 'ai', Rig);
+
+      this.p1.spdRatio = this.p1.speedRating / Math.max(1, this.p2.speedRating);
+      this.p2.spdRatio = this.p2.speedRating / Math.max(1, this.p1.speedRating);
+
+      this.time = 0;
+      this.hitstop = 0;
+      this.odLevel = 1;
+      this.finished = false;
+      this.finishReason = null; // 'ko' | 'timeout'
+      this.winner = null; // 'p1' | 'p2' | 'draw'
+      this.eventQueue = [];
+      this.metrics = {
+        hits: 0,
+        crits: 0,
+        guards: 0,
+        parries: 0,
+        dodges: 0,
+        clashes: 0,
+        knockdowns: 0,
+        totems: 0
+      };
+    }
+
+    _emit(type, payload) {
+      const ev = Object.assign({ type, time: this.time }, payload || {});
+      this.eventQueue.push(ev);
+      if (this.onEvent) this.onEvent(ev);
+    }
+
+    pollEvents() {
+      if (!this.eventQueue.length) return [];
+      const out = this.eventQueue.slice();
+      this.eventQueue.length = 0;
+      return out;
+    }
+
+    setInput(side, inputObj) {
+      const f = side === 'p1' ? this.p1 : this.p2;
+      if (!f || !inputObj) return;
+      f.input.moveX = clamp(safeNum(inputObj.moveX, 0), -1, 1);
+      f.input.jump = Boolean(inputObj.jump);
+      f.input.crouch = Boolean(inputObj.crouch);
+      f.input.guard = Boolean(inputObj.guard);
+      f.input.attack = Boolean(inputObj.attack);
+      f.input.dash = Boolean(inputObj.dash);
+    }
+
+    setControl(side, mode) {
+      const f = side === 'p1' ? this.p1 : this.p2;
+      if (!f) return;
+      f.control = mode === 'human' ? 'human' : 'ai';
+      if (f.control === 'human') f.input = emptyInput();
+    }
+
+    forceTime(sec) {
+      this.time = Math.max(0, safeNum(sec, 0));
+      const od = getOverdrive(this.time);
+      if (od.level !== this.odLevel) {
+        this.odLevel = od.level;
+        this._emit('overdrive', { level: od.level, label: od.label });
+      }
+      return od;
+    }
+
+    getOverdrive() {
+      return getOverdrive(this.time);
+    }
+
+    _other(f) {
+      return f === this.p1 ? this.p2 : this.p1;
+    }
+
+    _trainedGuard(target, attacker) {
+      const d = (target.mastery || 0) - ((attacker && attacker.mastery) || 0);
+      return d > 0 ? Math.pow(BALANCE.damageTaken, d) : 1;
+    }
+
+    _capDamage(_target, dmg) {
+      if (!(BALANCE.cap > 0)) return dmg;
+      return Math.min(dmg, Math.max(1, _target.maxHp * BALANCE.cap));
+    }
+
+    _baseMoveSpeed(f, od) {
+      const spdScale = 0.85 + (f.speed / 100) * 0.42;
+      return 315 * spdScale * od.spd;
+    }
+
+    _runSpeed(f, od) {
+      return this._baseMoveSpeed(f, od) * 1.62;
+    }
+
+    _jumpVel(f) {
+      return 860 * (0.94 + (f.speed / 100) * 0.14) * f.jumpPower;
+    }
+
+    _setClip(f, clipId) {
+      if (f.clipId !== clipId) {
+        f.clipId = clipId;
+      }
+    }
+
+    _startAttack(f, step, od) {
+      const comboLen = f.clips.combo.length;
+      const idx = clamp(step, 0, comboLen - 1);
+      const clipId = f.clips.combo[idx];
+      const meta = this.Rig.getClipMeta(clipId);
+      const dur = meta ? meta.duration : 0.48;
+      const hitOn = extractEventTime(meta, 'hitOn', 0.25) * dur;
+      const hitOff = extractEventTime(meta, 'hitOff', 0.48) * dur;
+      const cancelOn = extractEventTime(meta, 'cancelOn', 0.62) * dur;
+      const smearWin = extractSmearWindow(meta);
+
+      f.state = 'attack';
+      f.guarding = false;
+      f.comboStep = idx;
+      f.comboResetTimer = COMBO_RESET_TIME;
+      f.basicCd = Math.max(0.14, BASE_CD.basic / od.cd);
+      f.en = Math.min(f.maxEn, f.en + EN_GAIN.swing);
+      f.attack = {
+        clipId,
+        step: idx,
+        elapsed: 0,
+        duration: dur,
+        hitOn,
+        hitOff,
+        cancelOn,
+        smearOn: smearWin ? smearWin.onT : null,
+        smearOff: smearWin ? smearWin.offT : null,
+        hasHit: false,
+        bufferedAttack: false,
+        isHeavy: idx === comboLen - 1
+      };
+      this._setClip(f, clipId);
+      // Slight forward combat step
+      f.vx = f.facing * (idx === 2 ? 240 : 150) * od.spd;
+      if (idx === 2 && f.weapon === 'scythe' && f.grounded) {
+        f.vy = -260;
+        f.grounded = false;
+      }
+      const center = this.Rig.getAnchor(f, 'center');
+      this._emit('swing', { side: f.side, clipId, step: idx, x: center.x, y: center.y });
+    }
+
+    _startDash(f, dir, od) {
+      if (f.dashCd > 0 || f.en < COSTS.dash) return false;
+      f.en = Math.max(0, f.en - COSTS.dash);
+      f.dashCd = Math.max(0.32, BASE_CD.dash / od.cd);
+      f.dashTimer = 0.24;
+      f.state = 'dash';
+      f.guarding = false;
+      f.attack = null;
+      const d = dir === 0 ? f.facing : (dir > 0 ? 1 : -1);
+      f.facing = d;
+      f.vx = d * this._runSpeed(f, od) * 1.48;
+      this._setClip(f, 'dash_fwd');
+      return true;
+    }
+
+    _startKnockdown(f, kbX, kbY) {
+      if (f.dead) {
+        f.state = 'ko';
+        f.clipId = 'knockdown';
+        f.attack = null;
+        f.guarding = false;
+        f.vx = kbX * 0.7;
+        f.vy = Math.min(f.vy, -240);
+        if (f.vy < 0) f.grounded = false;
+        return;
+      }
+      f.state = 'knockdown';
+      f.attack = null;
+      f.guarding = false;
+      f.tumble = true;
+      f.knockdownTimer = 0.78;
+      f.vx = kbX;
+      f.vy = Math.min(kbY, -260);
+      f.grounded = false;
+      this._setClip(f, 'knockdown');
+      this.metrics.knockdowns += 1;
+      const c = this.Rig.getAnchor(f, 'center');
+      this._emit('knockdown', { side: f.side, x: c.x, y: c.y });
+    }
+
+    _applyRawDamage(attacker, target, dmg, source) {
+      let amount = Math.max(0.5, safeNum(dmg, 0));
+      if (source === 'thorns') {
+        amount *= this._trainedGuard(target, attacker);
+      }
+      target.hp -= amount;
+      target.hitFlash = 0.85;
+      if (attacker && attacker !== target) {
+        attacker.stats.dmg += amount;
+      }
+
+      if (target.hp <= 0) {
+        const totemRes = this.Traits.rollTotemRevive(target, this.rng);
+        if (totemRes.revived) {
+          target.stats.totemUsed += 1;
+          this.metrics.totems += 1;
+          target.hp = totemRes.reviveHp;
+          target.invulnTimer = totemRes.invulnTimer;
+          target.totemChance = totemRes.nextChance;
+          target.tumble = false;
+          target.hitstunTimer = 0;
+          target.knockdownTimer = 0;
+          target.getupTimer = 0;
+          target.state = 'neutral';
+          target.attack = null;
+          this._setClip(target, target.clips.idle);
+          if (attacker && attacker !== target) {
+            attacker.vx += (attacker.x >= target.x ? 1 : -1) * 520;
+            attacker.vy -= 260;
+            if (attacker.vy < 0) attacker.grounded = false;
+          }
+          const tc = this.Rig.getAnchor(target, 'center');
+          this._emit('totem', {
+            side: target.side,
+            x: tc.x,
+            y: tc.y,
+            prevChance: totemRes.prevChance,
+            nextChance: totemRes.nextChance,
+            reviveHp: totemRes.reviveHp
+          });
+          return 'revived';
+        }
+        if (this.Traits.hasTrait(target, 'totem') && target.totemChance > 0) {
+          target.totemChance = 0;
+        }
+        target.hp = 0;
+        target.dead = true;
+        target.state = 'ko';
+        target.attack = null;
+        target.guarding = false;
+        this._setClip(target, 'knockdown');
+        if (!this.finished) {
+          this.finished = true;
+          this.finishReason = 'ko';
+          this.winner = attacker && attacker !== target ? attacker.side : (target.side === 'p1' ? 'p2' : 'p1');
+          this._emit('ko', { winner: this.winner, loser: target.side, reason: 'ko' });
+        }
+        return 'ko';
+      }
+      return 'ok';
+    }
+
+    /**
+     * Pipeline damage lengkap sesuai Tahap 4B & LEGACY_SYSTEMS.md Bagian 4.3.
+     * Juga dipakai langsung oleh unit test Node VM (`applyDamage`).
+     */
+    applyDamage(attacker, target, rawDmg, opts) {
+      if (!target || target.dead) return { hit: false, reason: 'dead', dmg: 0 };
+      const o = opts || {};
+      const od = getOverdrive(this.time);
+      const tc = this.Rig.getAnchor(target, 'center');
+      const isHeavy = Boolean(o.isHeavy || o.tier === 'heavy');
+      const isMelee = o.isMelee !== false;
+      const elem = o.elem || (attacker && attacker.weapon === 'scythe' ? 'slash' : 'energy');
+
+      if (target.invulnTimer > 0) {
+        target.stats.dodges += 1;
+        this.metrics.dodges += 1;
+        this._emit('dodge', { side: target.side, x: tc.x, y: tc.y, invuln: true });
+        return { hit: false, reason: 'invuln', dmg: 0 };
+      }
+
+      // Check front guard / parry
+      const attX = attacker ? attacker.x : (o.fromX != null ? o.fromX : target.x - target.facing * 60);
+      const fromFront = (attX - target.x) * target.facing >= -12;
+      let guardMul = 1.0;
+
+      if (target.guarding && fromFront && target.state !== 'knockdown' && target.state !== 'hitstun') {
+        // Attempt mastery parry
+        if (target.parryCd <= 0 && !o.unparryable) {
+          const mInfo = this.Roster.getMastery(target);
+          const armedMul = (target.weapon && target.weapon !== 'none') ? this.Roster.MASTERY_PARRY_ARMED_MUL : 1;
+          const heavyMul = isHeavy ? this.Roster.MASTERY_PARRY_HEAVY_MUL : 1;
+          const parryChance = clamp(mInfo.parryChance * armedMul * heavyMul, 0, 0.72);
+          if (this.rng() < parryChance) {
+            target.parryCd = BASE_CD.parry;
+            target.parryT = PARRY_DURATION;
+            target.state = 'parry';
+            target.guarding = false;
+            target.attack = null;
+            target.stats.parries += 1;
+            this.metrics.parries += 1;
+            this._setClip(target, 'parry_snap');
+            if (attacker) {
+              attacker.vx = -attacker.facing * 260;
+              attacker.hitstunTimer = 0.28;
+              attacker.state = 'hitstun';
+              attacker.attack = null;
+              this._setClip(attacker, 'hit_stagger');
+            }
+            this.hitstop = Math.max(this.hitstop, 0.055);
+            this._emit('parry', { side: target.side, attacker: attacker ? attacker.side : null, x: tc.x, y: tc.y });
+            return { hit: false, reason: 'parry', dmg: 0 };
+          }
+        }
+        guardMul = 0.48;
+        target.stats.guards += 1;
+        this.metrics.guards += 1;
+      }
+
+      const cleanHit = guardMul === 1.0;
+
+      // Reflex dodge (Ultra Instinct + speed ratio + skill)
+      if (cleanHit && target.dodgeCd <= 0 && o.tier !== 'ult' && target.state !== 'knockdown') {
+        const uiBonus = this.Traits.getDodgeBonus(target);
+        const spdBonus = target.spdRatio > 1.15 ? Math.min(0.14, (target.spdRatio - 1.15) * 0.16) : 0;
+        const skillBonus = (target.skill || 70) * 0.0007;
+        const dodgeChance = clamp(uiBonus + spdBonus + skillBonus, 0, 0.28);
+        if (!o.noDodge && this.rng() < dodgeChance) {
+          target.dodgeCd = DODGE_CD;
+          target.stats.dodges += 1;
+          this.metrics.dodges += 1;
+          const pushDir = target.x >= attX ? 1 : -1;
+          target.vx += pushDir * 290;
+          this._emit('dodge', { side: target.side, x: tc.x, y: tc.y, invuln: false });
+          return { hit: false, reason: 'dodge', dmg: 0 };
+        }
+      }
+
+      let dmg = safeNum(rawDmg, 1) * od.dmg * guardMul;
+
+      if (cleanHit) {
+        const comboScale = clamp(1 - target.comboTaken * 0.08, 0.45, 1.0);
+        dmg *= comboScale;
+        target.comboTaken += 1;
+        target.comboTakenTimer = COMBO_TAKEN_DECAY;
+      }
+
+      if (attacker) {
+        dmg *= this.Traits.getDamageOutMult(attacker, target, this.time);
+        if (isMelee && attacker.weapon && attacker.weapon !== 'none') {
+          dmg *= this.Roster.getWeaponLv(attacker).mult;
+        }
+      }
+
+      const critParams = this.Traits.getCritParams(attacker, elem);
+      const isCrit = cleanHit && !o.noCrit && this.rng() < critParams.chance;
+      if (isCrit && attacker) {
+        dmg *= critParams.mult;
+        attacker.stats.crits += 1;
+        this.metrics.crits += 1;
+      }
+
+      dmg *= this.Traits.getDamageInMult(target, this.time);
+      dmg *= o.fixedJitter ? 1.0 : (0.94 + this.rng() * 0.12);
+
+      if (attacker && isMelee) {
+        const dm = (attacker.mastery || 0) - (target.mastery || 0);
+        if (dm > 0) dmg *= Math.pow(BALANCE.meleeBonus, dm);
+      }
+      dmg *= this._trainedGuard(target, attacker);
+      dmg = this._capDamage(target, Math.max(1, dmg));
+
+      if (attacker) {
+        const drained = this.Traits.calcDrain(attacker, target, o.tier || 'basic');
+        if (drained > 0) {
+          target.en = Math.max(0, target.en - drained);
+          attacker.en = Math.min(attacker.maxEn, attacker.en + drained);
+        }
+        const ls = this.Traits.calcLifesteal(attacker, dmg, od.ls);
+        if (ls > 0 && !attacker.dead) {
+          attacker.hp = Math.min(attacker.maxHp, attacker.hp + ls);
+          attacker.stats.lifesteal += ls;
+        }
+        attacker.stats.hits += 1;
+        attacker.en = Math.min(attacker.maxEn, attacker.en + EN_GAIN.hit);
+        attacker.comboLanded += 1;
+        attacker.comboLandedTimer = 1.65;
+      }
+      target.en = Math.min(target.maxEn, target.en + EN_GAIN.hurtBasic);
+      this.metrics.hits += 1;
+
+      const pushSign = attX <= target.x ? 1 : -1;
+      const kbBase = isHeavy ? 360 : 190;
+      const kbMul = guardMul < 1 ? 0.32 : 1.0;
+      const kbX = pushSign * kbBase * kbMul;
+      const kbY = (isHeavy && cleanHit) ? -290 : 0;
+
+      if (cleanHit) {
+        if (isHeavy) {
+          this._startKnockdown(target, kbX, kbY);
+          this.hitstop = Math.max(this.hitstop, isCrit ? 0.075 : 0.058);
+        } else {
+          target.vx = kbX;
+          target.hitstunTimer = isCrit ? 0.36 : 0.28;
+          target.state = 'hitstun';
+          target.attack = null;
+          this._setClip(target, 'hit_stagger');
+          if (isCrit) this.hitstop = Math.max(this.hitstop, 0.052);
+        }
+      } else {
+        target.vx = kbX;
+        this._emit('guard', { side: target.side, dmg: Math.round(dmg), x: tc.x, y: tc.y });
+      }
+
+      const rawResult = this._applyRawDamage(attacker, target, dmg, 'melee');
+      if (rawResult === 'ko' && !target.dead) target.dead = true;
+      if (rawResult === 'ko' && target.state !== 'ko') target.state = 'ko';
+
+      const thornsDmg = this.Traits.calcThorns(target, dmg, isMelee, cleanHit);
+      if (thornsDmg > 0 && attacker && !attacker.dead && !this.finished) {
+        this._applyRawDamage(target, attacker, thornsDmg, 'thorns');
+      }
+
+      this._emit(isCrit ? 'crit' : 'hit', {
+        attacker: attacker ? attacker.side : null,
+        side: target.side,
+        dmg: Math.round(dmg),
+        crit: isCrit,
+        guarded: !cleanHit,
+        heavy: isHeavy,
+        x: tc.x,
+        y: tc.y
+      });
+
+      return { hit: true, dmg, crit: isCrit, guarded: !cleanHit, result: rawResult };
+    }
+
+    _checkMeleeContacts() {
+      const a = this.p1;
+      const b = this.p2;
+      if (a.dead || b.dead || this.finished) return;
+
+      const aAtk = a.attack;
+      const bAtk = b.attack;
+      const aActive = Boolean(a.state === 'attack' && aAtk && !aAtk.hasHit && aAtk.elapsed >= aAtk.hitOn && aAtk.elapsed <= aAtk.hitOff);
+      const bActive = Boolean(b.state === 'attack' && bAtk && !bAtk.hasHit && bAtk.elapsed >= bAtk.hitOn && bAtk.elapsed <= bAtk.hitOff);
+
+      const ab = this.Rig.getBounds(a);
+      const bb = this.Rig.getBounds(b);
+      const ac = this.Rig.getAnchor(a, 'center');
+      const bc = this.Rig.getAnchor(b, 'center');
+
+      // 1. Clash check when both swing actively in reach
+      if (aActive && bActive) {
+        const dist = Math.hypot(bc.x - ac.x, bc.y - ac.y);
+        const clashRange = Math.max(ab.meleeReach, bb.meleeReach) + Math.min(ab.radius, bb.radius) * 0.65;
+        if (dist <= clashRange) {
+          aAtk.hasHit = true;
+          bAtk.hasHit = true;
+          a.vx = -a.facing * CLASH_PUSH;
+          b.vx = -b.facing * CLASH_PUSH;
+          a.en = Math.min(a.maxEn, a.en + EN_GAIN.clash);
+          b.en = Math.min(b.maxEn, b.en + EN_GAIN.clash);
+          a.stats.clashes += 1;
+          b.stats.clashes += 1;
+          this.metrics.clashes += 1;
+          this.hitstop = Math.max(this.hitstop, 0.062);
+          this._emit('clash', { x: (ac.x + bc.x) * 0.5, y: (ac.y + bc.y) * 0.5 });
+          return;
+        }
+      }
+
+      if (aActive) this._testSingleHit(a, b, ab, bb, ac, bc);
+      if (bActive && !b.dead && !a.dead) this._testSingleHit(b, a, bb, ab, bc, ac);
+    }
+
+    _testSingleHit(att, def, attBounds, defBounds, attCenter, defCenter) {
+      const atk = att.attack;
+      if (!atk || atk.hasHit) return;
+
+      const hasWeap = att.weapon && att.weapon !== 'none';
+      const strikeStart = this.Rig.getAnchor(att, hasWeap ? 'weaponGripF' : 'center');
+      const strikeEnd = this.Rig.getAnchor(att, hasWeap ? 'weaponTip' : 'handF');
+
+      const segDist = distPointToSeg(defCenter.x, defCenter.y, strikeStart.x, strikeStart.y, strikeEnd.x, strikeEnd.y);
+      const dx = (defCenter.x - attCenter.x) * att.facing;
+      const dy = Math.abs(defCenter.y - attCenter.y);
+      const inSegment = segDist <= defBounds.radius * 1.15;
+      const inReach = dx >= -defBounds.radius * 0.35 && dx <= attBounds.meleeReach + defBounds.radius && dy <= Math.max(attBounds.height, defBounds.height) * 0.85;
+
+      if (inSegment || inReach) {
+        atk.hasHit = true;
+        const stepMult = atk.step === 2 ? 1.55 : (atk.step === 1 ? 1.20 : 1.0);
+        const baseDmg = (att.baseAtk || 450) * stepMult;
+        this.applyDamage(att, def, baseDmg, {
+          tier: atk.isHeavy ? 'heavy' : 'basic',
+          isHeavy: atk.isHeavy,
+          isMelee: true,
+          elem: att.weapon === 'scythe' ? 'slash' : 'energy'
+        });
+      }
+    }
+
+    _computeAiInput(f, opp, dt) {
+      const out = emptyInput();
+      if (f.dead || opp.dead || this.finished) return out;
+
+      const ai = f.ai;
+      ai.thinkTimer -= dt;
+      ai.retreatTimer = Math.max(0, ai.retreatTimer - dt);
+      ai.guardTimer = Math.max(0, ai.guardTimer - dt);
+
+      const fb = this.Rig.getBounds(f);
+      const ob = this.Rig.getBounds(opp);
+      const dist = Math.abs(opp.x - f.x);
+      const dir = opp.x >= f.x ? 1 : -1;
+      const idealRange = f.archetype === 'zoner'
+        ? fb.meleeReach * 0.96
+        : (f.archetype === 'assassin' ? fb.meleeReach * 0.78 : fb.meleeReach * 0.86);
+
+      // Hold off attacking knocked-down opponent
+      if (opp.state === 'knockdown' || opp.state === 'getup') {
+        if (dist < idealRange * 0.9) out.moveX = -dir * 0.7;
+        else if (dist > idealRange * 1.4) out.moveX = dir * 0.6;
+        return out;
+      }
+
+      // Reactive guard when opponent swings nearby
+      const oppAttacking = opp.state === 'attack' && opp.attack && opp.attack.elapsed < opp.attack.hitOff;
+      if (ai.guardTimer > 0) {
+        out.guard = true;
+        return out;
+      }
+      if (oppAttacking && dist <= ob.meleeReach + fb.radius * 1.1 && ai.thinkTimer <= 0) {
+        const guardProb = 0.28 + (f.mastery || 0) * 0.08 + (f.archetype === 'zoner' ? 0.08 : 0);
+        if (this.rng() < guardProb) {
+          ai.guardTimer = 0.34 + this.rng() * 0.24;
+          ai.thinkTimer = 0.22;
+          out.guard = true;
+          return out;
+        }
+      }
+
+      // Brief tactical retreat after finishing a combo
+      if (ai.retreatTimer > 0) {
+        out.moveX = -dir;
+        if (f.en >= COSTS.dash && dist < fb.meleeReach * 0.9 && this.rng() < 0.03) {
+          out.dash = true;
+        }
+        return out;
+      }
+
+      // Attack chain when inside reach
+      if (dist <= fb.meleeReach + ob.radius * 0.78) {
+        if (f.state === 'attack' && f.attack) {
+          if (f.attack.step < 2 && f.attack.elapsed >= f.attack.cancelOn * 0.8) {
+            out.attack = true;
+          } else if (f.attack.step === 2 && f.attack.elapsed >= f.attack.duration * 0.75) {
+            ai.retreatTimer = 0.38 + this.rng() * 0.35;
+          }
+          return out;
+        }
+        if (f.basicCd <= 0 && ai.thinkTimer <= 0) {
+          out.attack = true;
+          ai.thinkTimer = 0.14 + this.rng() * 0.16;
+          return out;
+        }
+        // Small spacing micro-adjustment
+        if (dist < idealRange * 0.55) out.moveX = -dir * 0.55;
+        return out;
+      }
+
+      // Approach opponent aggressively (assassin dashes more often)
+      out.moveX = dir;
+      if (dist > fb.meleeReach * 1.9 && f.dashCd <= 0 && f.en >= COSTS.dash) {
+        const dashChance = f.archetype === 'assassin' ? 0.08 : 0.035;
+        if (this.rng() < dashChance) out.dash = true;
+      }
+      if (f.grounded && dist > fb.meleeReach * 1.3 && dist < fb.meleeReach * 2.4 && this.rng() < 0.008) {
+        out.jump = true;
+      }
+      return out;
+    }
+
+    _updateFighter(f, opp, dt, od) {
+      // Passive decay & timers
+      f.hitFlash = Math.max(0, f.hitFlash - dt * 3.8);
+      f.invulnTimer = Math.max(0, f.invulnTimer - dt);
+      f.dodgeCd = Math.max(0, f.dodgeCd - dt);
+      f.parryCd = Math.max(0, f.parryCd - dt);
+      f.parryT = Math.max(0, f.parryT - dt);
+      f.dashCd = Math.max(0, f.dashCd - dt);
+      f.jumpCd = Math.max(0, f.jumpCd - dt);
+      f.basicCd = Math.max(0, f.basicCd - dt);
+
+      if (f.comboResetTimer > 0) {
+        f.comboResetTimer -= dt;
+        if (f.comboResetTimer <= 0) f.comboStep = 0;
+      }
+      if (f.comboTakenTimer > 0) {
+        f.comboTakenTimer -= dt;
+        if (f.comboTakenTimer <= 0) f.comboTaken = 0;
+      }
+      if (f.comboLandedTimer > 0) {
+        f.comboLandedTimer -= dt;
+        if (f.comboLandedTimer <= 0) f.comboLanded = 0;
+      }
+
+      if (!f.dead) {
+        // Passive EN regen & Regen trait
+        f.en = Math.min(f.maxEn, f.en + (f.enRegen * 0.42) * od.en * dt);
+        const heal = this.Traits.calcRegen(f, dt, od.heal);
+        if (heal > 0) f.hp = Math.min(f.maxHp, f.hp + heal);
+      }
+
+      // Compute input if AI
+      const inp = f.control === 'ai' ? this._computeAiInput(f, opp, dt) : f.input;
+      const attackEdge = inp.attack && (f.control === 'ai' || !f.prevAttackDown);
+      const jumpEdge = inp.jump && (f.control === 'ai' || !f.prevJumpDown);
+      const dashEdge = inp.dash && (f.control === 'ai' || !f.prevDashDown);
+      f.prevAttackDown = inp.attack;
+      f.prevJumpDown = inp.jump;
+      f.prevDashDown = inp.dash;
+
+      const toOpp = opp.x >= f.x ? 1 : -1;
+
+      if (f.state === 'ko') {
+        f.vx *= Math.pow(0.08, dt);
+        this._setClip(f, 'knockdown');
+      } else if (f.state === 'knockdown') {
+        f.vx *= Math.pow(0.18, dt);
+        f.knockdownTimer -= dt;
+        this._setClip(f, 'knockdown');
+        if (f.knockdownTimer <= 0 && f.grounded) {
+          f.state = 'getup';
+          f.tumble = false;
+          f.getupTimer = 0.56;
+          f.invulnTimer = Math.max(f.invulnTimer, 0.35);
+          this._setClip(f, 'getup_flip');
+        }
+      } else if (f.state === 'getup') {
+        f.vx *= Math.pow(0.15, dt);
+        f.getupTimer -= dt;
+        this._setClip(f, 'getup_flip');
+        if (f.getupTimer <= 0) {
+          f.state = 'neutral';
+          f.facing = toOpp;
+          this._setClip(f, f.clips.idle);
+        }
+      } else if (f.state === 'hitstun') {
+        f.vx *= Math.pow(0.10, dt);
+        f.hitstunTimer -= dt;
+        this._setClip(f, 'hit_stagger');
+        if (f.hitstunTimer <= 0) {
+          f.state = 'neutral';
+          this._setClip(f, f.clips.idle);
+        }
+      } else if (f.state === 'parry') {
+        f.vx *= Math.pow(0.12, dt);
+        this._setClip(f, 'parry_snap');
+        if (f.parryT <= 0) {
+          f.state = 'neutral';
+          this._setClip(f, f.clips.idle);
+        }
+      } else if (f.state === 'dash') {
+        f.dashTimer -= dt;
+        this._setClip(f, 'dash_fwd');
+        if (f.dashTimer <= 0) {
+          f.state = 'neutral';
+          f.vx *= 0.45;
+          this._setClip(f, f.clips.idle);
+        }
+      } else if (f.state === 'attack' && f.attack) {
+        const atk = f.attack;
+        atk.elapsed += dt * od.spd;
+        f.vx *= Math.pow(0.08, dt);
+        this._setClip(f, atk.clipId);
+
+        if (attackEdge && atk.step < f.clips.combo.length - 1) {
+          atk.bufferedAttack = true;
+        }
+        if (atk.bufferedAttack && atk.elapsed >= atk.cancelOn) {
+          this._startAttack(f, atk.step + 1, od);
+        } else if (atk.elapsed >= atk.duration) {
+          const nextStep = (atk.step + 1) % f.clips.combo.length;
+          f.comboStep = atk.step === f.clips.combo.length - 1 ? 0 : nextStep;
+          f.attack = null;
+          f.state = 'neutral';
+          this._setClip(f, f.clips.idle);
+        }
+      } else {
+        // Neutral / Walk / Run / Crouch / Guard
+        f.facing = toOpp;
+        f.guarding = Boolean(inp.guard && f.grounded);
+
+        if (dashEdge && this._startDash(f, inp.moveX, od)) {
+          // started dash
+        } else if (attackEdge && f.basicCd <= 0) {
+          this._startAttack(f, f.comboStep, od);
+        } else if (jumpEdge && f.jumpCd <= 0 && (f.grounded || f.airJumpsLeft > 0)) {
+          if (!f.grounded) f.airJumpsLeft -= 1;
+          f.vy = -this._jumpVel(f);
+          f.grounded = false;
+          f.jumpCd = BASE_CD.jump;
+          f.guarding = false;
+          f.state = 'neutral';
+          this._setClip(f, 'jump_air');
+        } else if (f.guarding) {
+          f.state = 'guard';
+          f.vx *= Math.pow(0.05, dt);
+          this._setClip(f, 'guard_hold');
+        } else if (inp.crouch && f.grounded) {
+          f.state = 'crouch';
+          f.vx *= Math.pow(0.06, dt);
+          this._setClip(f, 'crouch_hold');
+        } else if (Math.abs(inp.moveX) > 0.08) {
+          const movingFwd = inp.moveX * f.facing > 0;
+          const dist = Math.abs(opp.x - f.x);
+          const wantRun = movingFwd && dist > 260 && Math.abs(inp.moveX) > 0.85;
+          const spd = wantRun ? this._runSpeed(f, od) : (movingFwd ? this._baseMoveSpeed(f, od) : this._baseMoveSpeed(f, od) * 0.78);
+          f.vx = inp.moveX * spd;
+          if (f.grounded) {
+            f.state = wantRun ? 'run' : 'walk';
+            this._setClip(f, wantRun ? 'run_fwd' : (movingFwd ? 'walk_fwd' : 'walk_back'));
+          } else {
+            this._setClip(f, 'jump_air');
+          }
+        } else {
+          f.state = 'neutral';
+          f.vx *= Math.pow(0.05, dt);
+          this._setClip(f, f.grounded ? f.clips.idle : 'jump_air');
+        }
+      }
+
+      // Asymmetric gravity & integration
+      if (!f.grounded) {
+        const g = f.vy < 0 ? GRAVITY_UP : (f.tumble ? GRAVITY_TUMBLE_DOWN : GRAVITY_DOWN);
+        f.vy += g * dt;
+      }
+
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+
+      // Arena bounds clamping
+      if (f.x < WALL_PAD) {
+        f.x = WALL_PAD;
+        if (f.vx < 0) f.vx = 0;
+      } else if (f.x > WORLD_W - WALL_PAD) {
+        f.x = WORLD_W - WALL_PAD;
+        if (f.vx > 0) f.vx = 0;
+      }
+
+      if (f.y < CEIL_Y) {
+        f.y = CEIL_Y;
+        if (f.vy < 0) f.vy = 0;
+      }
+      if (f.y >= FLOOR_Y) {
+        f.y = FLOOR_Y;
+        if (f.vy > 0) f.vy = 0;
+        if (!f.grounded) {
+          f.grounded = true;
+          f.airJumpsLeft = f.mobility === 'flight' ? 2 : 1;
+        }
+      }
+    }
+
+    _resolvePushbox() {
+      const a = this.p1;
+      const b = this.p2;
+      if (a.state === 'knockdown' || b.state === 'knockdown' || a.dead || b.dead) return;
+      if (Math.abs(a.y - b.y) > 95) return;
+
+      const minDist = (this.Rig.getBounds(a).radius + this.Rig.getBounds(b).radius) * 1.15;
+      const dx = b.x - a.x;
+      const dist = Math.abs(dx);
+      if (dist < minDist) {
+        const push = (minDist - dist) * 0.5;
+        const sign = dx === 0 ? (a.facing >= 0 ? 1 : -1) : (dx > 0 ? 1 : -1);
+        a.x = clamp(a.x - sign * push, WALL_PAD, WORLD_W - WALL_PAD);
+        b.x = clamp(b.x + sign * push, WALL_PAD, WORLD_W - WALL_PAD);
+      }
+    }
+
+    _finishTimeout() {
+      if (this.finished) return;
+      this.finished = true;
+      this.finishReason = 'timeout';
+      const p1Pct = this.p1.hp / Math.max(1, this.p1.maxHp);
+      const p2Pct = this.p2.hp / Math.max(1, this.p2.maxHp);
+      if (Math.abs(p1Pct - p2Pct) > 1e-4) {
+        this.winner = p1Pct > p2Pct ? 'p1' : 'p2';
+      } else if (Math.abs(this.p1.stats.dmg - this.p2.stats.dmg) > 1e-2) {
+        this.winner = this.p1.stats.dmg > this.p2.stats.dmg ? 'p1' : 'p2';
+      } else {
+        this.winner = this.rng() < 0.5 ? 'p1' : 'p2';
+      }
+      this._emit('timeout', { winner: this.winner, reason: 'timeout' });
+    }
+
+    step(dtRaw) {
+      const dt = clamp(safeNum(dtRaw, 0), 0, 0.05);
+      if (dt <= 0) return;
+
+      if (this.hitstop > 0) {
+        this.hitstop = Math.max(0, this.hitstop - dt);
+        return;
+      }
+
+      if (!this.finished) {
+        this.time += dt;
+        const od = getOverdrive(this.time);
+        if (od.level !== this.odLevel) {
+          this.odLevel = od.level;
+          this._emit('overdrive', { level: od.level, label: od.label });
+        }
+        if (this.time >= this.timeout) {
+          this._finishTimeout();
+        }
+      }
+
+      const od = getOverdrive(this.time);
+      this._updateFighter(this.p1, this.p2, dt, od);
+      this._updateFighter(this.p2, this.p1, dt, od);
+      this._resolvePushbox();
+
+      // Advance Skeleton V2 via RigAdapter (Single Source of Truth)
+      const p1Speed = this.p1.state === 'attack' ? od.spd : 1;
+      const p2Speed = this.p2.state === 'attack' ? od.spd : 1;
+      this.Rig.stepPose(this.p1, this.p1.clipId, dt * p1Speed);
+      this.Rig.stepPose(this.p2, this.p2.clipId, dt * p2Speed);
+
+      if (!this.finished) {
+        this._checkMeleeContacts();
+      }
+    }
+
+    getSnapshot() {
+      const od = getOverdrive(this.time);
+      const pack = (f) => ({
+        side: f.side,
+        id: f.id,
+        name: f.name,
+        tierLabel: f.tierLabel,
+        weapon: f.weapon,
+        hp: Math.round(f.hp),
+        maxHp: f.maxHp,
+        en: Math.round(f.en * 10) / 10,
+        maxEn: f.maxEn,
+        x: Math.round(f.x * 10) / 10,
+        y: Math.round(f.y * 10) / 10,
+        facing: f.facing,
+        state: f.state,
+        clipId: f.clipId,
+        comboLanded: f.comboLanded,
+        dead: f.dead,
+        stats: Object.assign({}, f.stats)
+      });
+      return {
+        time: Math.round(this.time * 100) / 100,
+        overdrive: od,
+        finished: this.finished,
+        finishReason: this.finishReason,
+        winner: this.winner,
+        hitstop: this.hitstop,
+        metrics: Object.assign({}, this.metrics),
+        p1: pack(this.p1),
+        p2: pack(this.p2)
+      };
+    }
+  }
+
+  function createDuel(opts) {
+    return new DuelEngine(opts);
+  }
+
+  AHO.EngineV2 = {
+    WORLD_W,
+    WORLD_H,
+    FLOOR_Y,
+    CEIL_Y,
+    WALL_PAD,
+    DUEL_TIMEOUT,
+    GRAVITY_UP,
+    GRAVITY_DOWN,
+    GRAVITY_TUMBLE_DOWN,
+    COSTS,
+    BASE_CD,
+    EN_GAIN,
+    OVERDRIVE_TABLE,
+    getOverdrive,
+    getClipSet,
+    createDuel,
+    DuelEngine
+  };
+})(window);
