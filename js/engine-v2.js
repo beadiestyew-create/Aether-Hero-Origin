@@ -137,7 +137,7 @@
   }
 
   function emptyInput() {
-    return { moveX: 0, jump: false, crouch: false, guard: false, attack: false, dash: false };
+    return { moveX: 0, jump: false, crouch: false, guard: false, attack: false, dash: false, sig: false, ult: false };
   }
 
   function makeFighter(side, hero, stats, startX, facing, controlMode, Rig) {
@@ -151,6 +151,8 @@
       bodyType: hero.bodyType === 'female' ? 'female' : 'male',
       scale: safeNum(hero.scale, hero.bodyType === 'female' ? 0.98 : 1.04),
       weapon,
+      homeWeapon: weapon,
+      weaponThrown: false,
       weaponLv: stats.weaponLv,
       weaponMul: stats.weaponMul,
       archetype: hero.archetype || 'brawler',
@@ -203,6 +205,8 @@
       dashCd: 0,
       jumpCd: 0,
       basicCd: 0,
+      sigCd: 0,
+      ultCd: 0,
       hitstunTimer: 0,
       knockdownTimer: 0,
       getupTimer: 0,
@@ -227,6 +231,8 @@
       prevAttackDown: false,
       prevJumpDown: false,
       prevDashDown: false,
+      prevSigDown: false,
+      prevUltDown: false,
       // RigAdapter containers
       animPlayer: null,
       skel: null,
@@ -240,7 +246,10 @@
         dodges: 0,
         clashes: 0,
         lifesteal: 0,
-        totemUsed: 0
+        totemUsed: 0,
+        casts: 0,
+        beams: 0,
+        disarms: 0
       }
     };
 
@@ -287,6 +296,9 @@
       this.finished = false;
       this.finishReason = null; // 'ko' | 'timeout'
       this.winner = null; // 'p1' | 'p2' | 'draw'
+      this.Sorcery = AHO.SorceryV2 || null;
+      this.sorceryState = this.Sorcery ? this.Sorcery.createState() : null;
+      this.droppedWeapons = [];
       this.eventQueue = [];
       this.metrics = {
         hits: 0,
@@ -296,7 +308,10 @@
         dodges: 0,
         clashes: 0,
         knockdowns: 0,
-        totems: 0
+        totems: 0,
+        casts: 0,
+        beams: 0,
+        disarms: 0
       };
     }
 
@@ -322,6 +337,8 @@
       f.input.guard = Boolean(inputObj.guard);
       f.input.attack = Boolean(inputObj.attack);
       f.input.dash = Boolean(inputObj.dash);
+      f.input.sig = Boolean(inputObj.sig);
+      f.input.ult = Boolean(inputObj.ult);
     }
 
     setControl(side, mode) {
@@ -432,7 +449,123 @@
       f.facing = d;
       f.vx = d * this._runSpeed(f, od) * 1.48;
       this._setClip(f, 'dash_fwd');
+      const dc = this.Rig.getAnchor(f, 'center');
+      this._emit('dash', { side: f.side, x: dc.x, y: dc.y, dir: d, color: f.aura, snapshot: this.Rig.getSnapshotPose(f) });
       return true;
+    }
+
+    _dropWeapon(f) {
+      if (!f || f.weaponThrown || !f.homeWeapon || f.homeWeapon === 'none') return false;
+      const w = f.homeWeapon;
+      const grip = this.Rig.getAnchor(f, 'weaponGripF');
+      f.weaponThrown = true;
+      f.weapon = 'none';
+      f.clips = getClipSet('none');
+      if (f.state !== 'knockdown' && f.state !== 'ko') {
+        f.clipId = f.clips.idle;
+      }
+      const item = {
+        side: f.side,
+        weapon: w,
+        x: clamp(grip.x, WALL_PAD + 40, WORLD_W - WALL_PAD - 40),
+        y: Math.min(FLOOR_Y - 10, grip.y),
+        vx: -f.facing * 240,
+        vy: -320,
+        angle: 0.25,
+        timer: 4.5,
+        pickupDelay: 0.8,
+        canPickup: false,
+        grounded: false
+      };
+      this.droppedWeapons.push(item);
+      f.stats.disarms += 1;
+      this.metrics.disarms += 1;
+      this._emit('disarm', { side: f.side, weapon: w, x: item.x, y: item.y });
+      return true;
+    }
+
+    triggerDisarm(side) {
+      const f = side === 'p1' ? this.p1 : this.p2;
+      return this._dropWeapon(f);
+    }
+
+    _restoreWeapon(f, item, reason) {
+      if (!f || !item) return;
+      f.weaponThrown = false;
+      f.weapon = f.homeWeapon;
+      f.clips = getClipSet(f.homeWeapon);
+      if (f.state === 'neutral') f.clipId = f.clips.idle;
+      this._emit('pickup', { side: f.side, weapon: f.homeWeapon, reason: reason || 'auto', x: f.x, y: FLOOR_Y - 40 });
+    }
+
+    _updateDroppedWeapons(dt) {
+      for (let i = this.droppedWeapons.length - 1; i >= 0; i--) {
+        const d = this.droppedWeapons[i];
+        d.timer -= dt;
+        d.pickupDelay -= dt;
+        if (!d.grounded) {
+          d.vy += GRAVITY_DOWN * 0.72 * dt;
+          d.x = clamp(d.x + d.vx * dt, WALL_PAD + 40, WORLD_W - WALL_PAD - 40);
+          d.y += d.vy * dt;
+          d.angle += 6.2 * dt;
+          if (d.y >= FLOOR_Y - 6) {
+            d.y = FLOOR_Y - 6;
+            d.vy = 0;
+            d.vx = 0;
+            d.angle = 0.08;
+            d.grounded = true;
+          }
+        }
+        d.canPickup = d.grounded && d.pickupDelay <= 0;
+        const owner = d.side === 'p1' ? this.p1 : this.p2;
+        if (d.timer <= 0) {
+          this.droppedWeapons.splice(i, 1);
+          this._restoreWeapon(owner, d, 'timeout');
+        } else if (d.canPickup && !owner.dead && Math.abs(owner.x - d.x) <= 58 && Math.abs(owner.y - FLOOR_Y) <= 45) {
+          this.droppedWeapons.splice(i, 1);
+          this._restoreWeapon(owner, d, 'walkover');
+        }
+      }
+    }
+
+    triggerSig(side, opts) {
+      if (!this.Sorcery || !this.sorceryState || this.finished) return null;
+      const f = side === 'p1' ? this.p1 : this.p2;
+      const opp = this._other(f);
+      const o = opts || {};
+      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun') return null;
+      if (!o.force && (f.sigCd > 0 || f.en < this.Sorcery.SIG_COST)) return null;
+      const od = getOverdrive(this.time);
+      f.en = Math.max(0, f.en - (o.force ? Math.min(f.en, this.Sorcery.SIG_COST) : this.Sorcery.SIG_COST));
+      f.sigCd = Math.max(0.95, this.Sorcery.SIG_CD / od.cd);
+      f.guarding = false;
+      f.attack = null;
+      f.facing = opp.x >= f.x ? 1 : -1;
+      const res = this.Sorcery.spawnSig(this.sorceryState, f, opp, { rng: this.rng, pattern: o.pattern, elem: o.elem });
+      f.stats.casts += 1;
+      this.metrics.casts += 1;
+      this._emit('cast', { side: f.side, elem: res.elem, pattern: res.pattern, x: res.origin.x, y: res.origin.y });
+      return res;
+    }
+
+    triggerUlt(side, opts) {
+      if (!this.Sorcery || !this.sorceryState || this.finished) return null;
+      const f = side === 'p1' ? this.p1 : this.p2;
+      const opp = this._other(f);
+      const o = opts || {};
+      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun') return null;
+      if (!o.force && (f.ultCd > 0 || f.en < this.Sorcery.ULT_COST)) return null;
+      const od = getOverdrive(this.time);
+      f.en = Math.max(0, f.en - (o.force ? Math.min(f.en, this.Sorcery.ULT_COST) : this.Sorcery.ULT_COST));
+      f.ultCd = Math.max(3.2, this.Sorcery.ULT_CD / od.cd);
+      f.guarding = false;
+      f.attack = null;
+      f.facing = opp.x >= f.x ? 1 : -1;
+      const res = this.Sorcery.spawnUltBeam(this.sorceryState, f, opp, { elem: o.elem });
+      f.stats.beams += 1;
+      this.metrics.beams += 1;
+      this._emit('beam', { side: f.side, elem: res.elem, x: res.origin.x, y: res.origin.y });
+      return res;
     }
 
     _startKnockdown(f, kbX, kbY) {
@@ -570,12 +703,15 @@
               attacker.attack = null;
               this._setClip(attacker, 'hit_stagger');
             }
+            if (attacker && !attacker.weaponThrown && attacker.homeWeapon && attacker.homeWeapon !== 'none' && this.rng() < 0.30) {
+              this._dropWeapon(attacker);
+            }
             this.hitstop = Math.max(this.hitstop, 0.055);
             this._emit('parry', { side: target.side, attacker: attacker ? attacker.side : null, x: tc.x, y: tc.y });
             return { hit: false, reason: 'parry', dmg: 0 };
           }
         }
-        guardMul = 0.48;
+        guardMul = o.guardMulOverride != null ? o.guardMulOverride : 0.48;
         target.stats.guards += 1;
         this.metrics.guards += 1;
       }
@@ -594,7 +730,7 @@
           this.metrics.dodges += 1;
           const pushDir = target.x >= attX ? 1 : -1;
           target.vx += pushDir * 290;
-          this._emit('dodge', { side: target.side, x: tc.x, y: tc.y, invuln: false });
+          this._emit('dodge', { side: target.side, x: tc.x, y: tc.y, invuln: false, color: target.aura, snapshot: this.Rig.getSnapshotPose(target) });
           return { hit: false, reason: 'dodge', dmg: 0 };
         }
       }
@@ -649,7 +785,8 @@
         attacker.comboLanded += 1;
         attacker.comboLandedTimer = 1.65;
       }
-      target.en = Math.min(target.maxEn, target.en + EN_GAIN.hurtBasic);
+      const hurtEnGain = o.tier === 'ult' ? 11 : (o.tier === 'sig' ? 5.5 : EN_GAIN.hurtBasic);
+      target.en = Math.min(target.maxEn, target.en + hurtEnGain);
       this.metrics.hits += 1;
 
       const pushSign = attX <= target.x ? 1 : -1;
@@ -668,7 +805,10 @@
           target.state = 'hitstun';
           target.attack = null;
           this._setClip(target, 'hit_stagger');
-          if (isCrit) this.hitstop = Math.max(this.hitstop, 0.052);
+          if (isCrit) {
+            this.hitstop = Math.max(this.hitstop, 0.052);
+            this._emit('impactFrame', { dur: 0.045, dark: true });
+          }
         }
       } else {
         target.vx = kbX;
@@ -833,6 +973,24 @@
         return out;
       }
 
+      // Sorcery usage based on archetype
+      if (this.Sorcery && dist > fb.meleeReach * 0.95) {
+        if (f.ultCd <= 0 && f.en >= this.Sorcery.ULT_COST && dist < 820) {
+          const ultProb = f.archetype === 'zoner' ? 0.032 : 0.014;
+          if (this.rng() < ultProb) {
+            out.ult = true;
+            return out;
+          }
+        }
+        if (f.sigCd <= 0 && f.en >= this.Sorcery.SIG_COST && dist < 760) {
+          const sigProb = f.archetype === 'zoner' ? 0.055 : 0.022;
+          if (this.rng() < sigProb) {
+            out.sig = true;
+            return out;
+          }
+        }
+      }
+
       // Approach opponent aggressively (assassin dashes more often)
       out.moveX = dir;
       if (dist > fb.meleeReach * 1.9 && f.dashCd <= 0 && f.en >= COSTS.dash) {
@@ -855,6 +1013,8 @@
       f.dashCd = Math.max(0, f.dashCd - dt);
       f.jumpCd = Math.max(0, f.jumpCd - dt);
       f.basicCd = Math.max(0, f.basicCd - dt);
+      f.sigCd = Math.max(0, f.sigCd - dt);
+      f.ultCd = Math.max(0, f.ultCd - dt);
 
       if (f.comboResetTimer > 0) {
         f.comboResetTimer -= dt;
@@ -881,9 +1041,13 @@
       const attackEdge = inp.attack && (f.control === 'ai' || !f.prevAttackDown);
       const jumpEdge = inp.jump && (f.control === 'ai' || !f.prevJumpDown);
       const dashEdge = inp.dash && (f.control === 'ai' || !f.prevDashDown);
+      const sigEdge = inp.sig && (f.control === 'ai' || !f.prevSigDown);
+      const ultEdge = inp.ult && (f.control === 'ai' || !f.prevUltDown);
       f.prevAttackDown = inp.attack;
       f.prevJumpDown = inp.jump;
       f.prevDashDown = inp.dash;
+      f.prevSigDown = inp.sig;
+      f.prevUltDown = inp.ult;
 
       const toOpp = opp.x >= f.x ? 1 : -1;
 
@@ -956,7 +1120,11 @@
         f.facing = toOpp;
         f.guarding = Boolean(inp.guard && f.grounded);
 
-        if (dashEdge && this._startDash(f, inp.moveX, od)) {
+        if (ultEdge && this.triggerUlt(f.side)) {
+          // fired ult beam
+        } else if (sigEdge && this.triggerSig(f.side)) {
+          // fired signature sorcery
+        } else if (dashEdge && this._startDash(f, inp.moveX, od)) {
           // started dash
         } else if (attackEdge && f.basicCd <= 0) {
           this._startAttack(f, f.comboStep, od);
@@ -1023,6 +1191,7 @@
         if (!f.grounded) {
           f.grounded = true;
           f.airJumpsLeft = f.mobility === 'flight' ? 2 : 1;
+          this._emit('land', { side: f.side, x: f.x, y: FLOOR_Y });
         }
       }
     }
@@ -1082,9 +1251,13 @@
       }
 
       const od = getOverdrive(this.time);
-      this._updateFighter(this.p1, this.p2, dt, od);
-      this._updateFighter(this.p2, this.p1, dt, od);
-      this._resolvePushbox();
+      const inStruggle = Boolean(this.sorceryState && this.sorceryState.beamStruggle);
+      if (!inStruggle) {
+        this._updateFighter(this.p1, this.p2, dt, od);
+        this._updateFighter(this.p2, this.p1, dt, od);
+        this._resolvePushbox();
+      }
+      this._updateDroppedWeapons(dt);
 
       // Advance Skeleton V2 via RigAdapter (Single Source of Truth)
       const p1Speed = this.p1.state === 'attack' ? od.spd : 1;
@@ -1092,8 +1265,11 @@
       this.Rig.stepPose(this.p1, this.p1.clipId, dt * p1Speed);
       this.Rig.stepPose(this.p2, this.p2.clipId, dt * p2Speed);
 
-      if (!this.finished) {
+      if (!this.finished && !inStruggle) {
         this._checkMeleeContacts();
+      }
+      if (this.Sorcery && this.sorceryState) {
+        this.Sorcery.step(this.sorceryState, dt, this.p1, this.p2, this);
       }
     }
 
@@ -1105,6 +1281,7 @@
         name: f.name,
         tierLabel: f.tierLabel,
         weapon: f.weapon,
+        weaponThrown: f.weaponThrown,
         hp: Math.round(f.hp),
         maxHp: f.maxHp,
         en: Math.round(f.en * 10) / 10,
@@ -1126,6 +1303,10 @@
         winner: this.winner,
         hitstop: this.hitstop,
         metrics: Object.assign({}, this.metrics),
+        droppedWeapons: this.droppedWeapons.length,
+        projectiles: this.sorceryState ? this.sorceryState.projectiles.length : 0,
+        beams: this.sorceryState ? this.sorceryState.beams.length : 0,
+        beamStruggle: Boolean(this.sorceryState && this.sorceryState.beamStruggle),
         p1: pack(this.p1),
         p2: pack(this.p2)
       };

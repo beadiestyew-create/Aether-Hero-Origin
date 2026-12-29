@@ -50,7 +50,7 @@
       </div>
     </div>
 
-    <!-- BOTTOM CONTROL BAR (segmented buttons only, zero <select>) -->
+    <!-- BOTTOM CONTROL BAR (segmented buttons only, zero dropdown tags) -->
     <div class="ctrl-bar" id="ctrlBar">
       <div class="ctrl-group" id="modeGroup">
         <button type="button" class="ctrl-btn active" data-mode="ai-ai"><span>AI vs AI</span></button>
@@ -73,10 +73,11 @@
         <button type="button" class="ctrl-btn active" id="btnThemeClassic"><span>Klasik</span></button>
         <button type="button" class="ctrl-btn" id="btnThemeShadow"><span>Shadow</span></button>
         <button type="button" class="ctrl-btn" id="btnHitbox"><span>Hitbox</span></button>
-        <button type="button" class="ctrl-btn" id="btnSwap"><span>Tukar P1/P2</span></button>
+        <button type="button" class="ctrl-btn toggle-on" id="btnSfx"><span>SFX: ON</span></button>
+        <button type="button" class="ctrl-btn" id="btnSwap"><span>Tukar</span></button>
       </div>
 
-      <div class="key-hint" id="keyHint">P1: A/D gerak · W lompat · S jongkok · J serang · K dash · L guard</div>
+      <div class="key-hint" id="keyHint">P1: A/D · W · S · J atk · K dash · L guard · U sig · I ult · M sfx</div>
     </div>
 
     <!-- RESULT OVERLAY -->
@@ -107,6 +108,9 @@
   <script src="js/render-core-v2.js"></script>
   <script src="js/render-body-v2.js"></script>
   <script src="js/render-weapons-v2.js"></script>
+  <script src="js/sorcery-v2.js"></script>
+  <script src="js/effects-v2.js"></script>
+  <script src="js/audio-v2.js"></script>
   <script src="js/engine-v2.js"></script>
   <script>
     (function () {
@@ -117,7 +121,11 @@
       const Anim = AHO.AnimV2;
       const Rig = AHO.RigAdapter;
       const Roster = AHO.RosterV2;
+      const Storage = AHO.StorageV2;
       const EngineV2 = AHO.EngineV2;
+      const SorceryV2 = AHO.SorceryV2;
+      const EffectsV2 = AHO.EffectsV2;
+      const AudioV2 = AHO.AudioV2;
       const BodyV2 = AHO.RenderBodyV2;
       const WeapV2 = AHO.RenderWeaponsV2;
 
@@ -143,6 +151,7 @@
       const p2Combo = document.getElementById('p2Combo');
       const timerText = document.getElementById('timerText');
       const odBadge = document.getElementById('odBadge');
+      const btnSfx = document.getElementById('btnSfx');
       const resultOverlay = document.getElementById('resultOverlay');
       const resultTitle = document.getElementById('resultTitle');
       const resultWinner = document.getElementById('resultWinner');
@@ -150,14 +159,20 @@
       const resP1Dmg = document.getElementById('resP1Dmg');
       const resP2Dmg = document.getElementById('resP2Dmg');
 
+      const saved = Storage ? Storage.loadSettings() : { sfxVol: 0.75 };
+      if (AudioV2) {
+        AudioV2.setVolume(saved.sfxVol != null ? saved.sfxVol : 0.75);
+      }
+
       const ui = {
-        mode: 'ai-ai', // 'ai-ai' | 'p1-ai'
+        mode: 'ai-ai',
         paused: false,
         speed: 1,
         equalized: false,
-        theme: 'classic', // 'classic' | 'shadow'
+        theme: 'classic',
         showHitbox: false,
         swapped: false,
+        sfxOn: !(AudioV2 && AudioV2.isMuted()),
         viewW: 1280,
         viewH: 720,
         dpr: 1
@@ -165,16 +180,12 @@
 
       const cam = {
         x: EngineV2.WORLD_W * 0.5,
-        y: EngineV2.FLOOR_Y - 120,
-        zoom: 2.0,
-        shake: 0,
-        shakeX: 0,
-        shakeY: 0
+        y: EngineV2.FLOOR_Y - 96,
+        zoom: 2.0
       };
 
       const keys = Object.create(null);
-      const floatTexts = [];
-      const sparks = [];
+      const fx = EffectsV2.createSystem();
       let duel = null;
       let visuals = { p1: null, p2: null };
 
@@ -187,55 +198,118 @@
         };
       }
 
-      function spawnText(x, y, text, color, size) {
-        if (floatTexts.length > 40) floatTexts.shift();
-        let ny = y;
-        for (let i = 0; i < floatTexts.length; i++) {
-          const ft = floatTexts[i];
-          if (Math.abs(ft.x - x) < 70 && Math.abs(ft.y - ny) < 22) {
-            ny = ft.y - 24;
-          }
-        }
-        floatTexts.push({ x, y: ny, vy: -58, text, color, size: size || 16, life: 0.68, maxLife: 0.68 });
-      }
-
-      function spawnRing(x, y, color, r0, r1) {
-        if (sparks.length > 36) sparks.shift();
-        sparks.push({ x, y, color, r0: r0 || 8, r1: r1 || 58, life: 0.28, maxLife: 0.28 });
-      }
-
       function onEngineEvent(ev) {
-        if (ev.type === 'hit' || ev.type === 'crit') {
-          const isCrit = ev.type === 'crit';
-          const col = ev.guarded ? '#7dd3fc' : (isCrit ? '#ffe58f' : '#ffffff');
-          const label = ev.guarded ? `BLOCK ${ev.dmg}` : (isCrit ? `CRIT ${ev.dmg}` : String(ev.dmg));
-          spawnText(ev.x, ev.y - 36, label, col, isCrit ? 22 : (ev.guarded ? 14 : 16));
-          spawnRing(ev.x, ev.y, isCrit ? '#f5c442' : (ev.guarded ? '#38bdf8' : '#ffffff'), 8, isCrit ? 76 : 48);
-          if (isCrit || ev.heavy) cam.shake = Math.min(12, cam.shake + (isCrit ? 8 : 5));
-        } else if (ev.type === 'parry') {
-          spawnText(ev.x, ev.y - 44, 'PARRY!', '#38bdf8', 20);
-          spawnRing(ev.x, ev.y, '#38bdf8', 12, 82);
-          cam.shake = Math.min(10, cam.shake + 6);
-        } else if (ev.type === 'dodge') {
-          spawnText(ev.x, ev.y - 42, 'DODGE!', '#c084fc', 16);
-        } else if (ev.type === 'clash') {
-          spawnText(ev.x, ev.y - 48, 'CLASH!', '#ffe58f', 22);
-          spawnRing(ev.x, ev.y, '#ffe58f', 14, 96);
-          cam.shake = Math.min(12, cam.shake + 8);
-        } else if (ev.type === 'totem') {
-          spawnText(ev.x, ev.y - 52, 'NAFAS SURGA!', '#34d399', 20);
-          spawnRing(ev.x, ev.y, '#34d399', 16, 110);
-        } else if (ev.type === 'overdrive') {
-          spawnText(cam.x, EngineV2.FLOOR_Y - 190, `OVERDRIVE ${ev.label}!`, ev.level === 4 ? '#fb7185' : '#f5c442', 24);
+        switch (ev.type) {
+          case 'swing':
+            AudioV2.play('swing');
+            break;
+          case 'hit':
+          case 'crit': {
+            const isCrit = ev.type === 'crit';
+            const col = ev.guarded ? '#7dd3fc' : (isCrit ? '#ffe58f' : '#f5c442');
+            const label = ev.guarded ? `BLOCK ${ev.dmg}` : (isCrit ? `CRIT ${ev.dmg}` : String(ev.dmg));
+            EffectsV2.spawnText(fx, ev.x, ev.y - 38, label, isCrit ? '#ffe58f' : (ev.guarded ? '#7dd3fc' : '#ffffff'), isCrit ? 22 : (ev.guarded ? 14 : 16));
+            EffectsV2.spawnRing(fx, ev.x, ev.y, col, 6, isCrit ? 76 : 48, 0.28, isCrit ? 2.6 : 1.8);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, col, isCrit ? 16 : 9, isCrit ? 340 : 230, isCrit);
+            if (isCrit || ev.heavy) EffectsV2.addShake(fx, isCrit ? 8 : 5);
+            AudioV2.play(ev.guarded ? 'guard' : (isCrit ? 'crit' : 'hit'));
+            break;
+          }
+          case 'parry':
+            EffectsV2.spawnText(fx, ev.x, ev.y - 46, 'PARRY!', '#38bdf8', 20);
+            EffectsV2.spawnRing(fx, ev.x, ev.y, '#38bdf8', 10, 82, 0.30, 2.4);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#38bdf8', 14, 310, true);
+            EffectsV2.addShake(fx, 6);
+            AudioV2.play('parry');
+            break;
+          case 'dodge':
+            if (ev.snapshot) {
+              EffectsV2.spawnAfterimage(fx, ev.snapshot, ev.color || '#c084fc', { life: 0.32 });
+            }
+            EffectsV2.spawnText(fx, ev.x, ev.y - 44, 'DODGE!', '#c084fc', 16);
+            break;
+          case 'dash':
+            if (ev.snapshot) {
+              EffectsV2.spawnAfterimage(fx, ev.snapshot, ev.color || '#38bdf8', { life: 0.30 });
+            }
+            EffectsV2.spawnDust(fx, ev.x, EngineV2.FLOOR_Y, -(ev.dir || 1), 6);
+            AudioV2.play('dash');
+            break;
+          case 'land':
+            EffectsV2.spawnDust(fx, ev.x, EngineV2.FLOOR_Y, 0, 7);
+            break;
+          case 'knockdown':
+            EffectsV2.spawnDust(fx, ev.x, EngineV2.FLOOR_Y, 0, 10);
+            EffectsV2.addShake(fx, 5);
+            AudioV2.play('knockdown');
+            break;
+          case 'clash':
+            EffectsV2.spawnText(fx, ev.x, ev.y - 48, 'CLASH!', '#ffe58f', 22);
+            EffectsV2.spawnRing(fx, ev.x, ev.y, '#ffe58f', 12, 96, 0.32, 2.6);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#ffe58f', 18, 360, true);
+            EffectsV2.triggerImpactFrame(fx, 0.046, true);
+            EffectsV2.addShake(fx, 8);
+            AudioV2.play('clash');
+            break;
+          case 'cast': {
+            const pal = SorceryV2.getElementPalette(ev.elem);
+            EffectsV2.spawnRing(fx, ev.x, ev.y, pal.mid, 6, 46, 0.24, 2.0);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, pal.mid, 8, 190, false);
+            AudioV2.play('cast');
+            break;
+          }
+          case 'beam': {
+            const pal = SorceryV2.getElementPalette(ev.elem);
+            EffectsV2.spawnRing(fx, ev.x, ev.y, pal.core, 10, 78, 0.32, 2.6);
+            EffectsV2.addShake(fx, 7);
+            AudioV2.play('beam');
+            break;
+          }
+          case 'beamStruggle':
+            EffectsV2.spawnText(fx, ev.x, ev.y - 60, 'BEAM STRUGGLE!', '#ffe58f', 22);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#ffe58f', 20, 380, true);
+            EffectsV2.addShake(fx, 9);
+            AudioV2.play('clash');
+            break;
+          case 'beamWin':
+            EffectsV2.spawnRing(fx, ev.x, ev.y, '#ffe58f', 14, 150, 0.42, 3.4);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#ffe58f', 20, 420, true);
+            EffectsV2.addShake(fx, 11);
+            AudioV2.play('crit');
+            break;
+          case 'disarm':
+            EffectsV2.spawnText(fx, ev.x, ev.y - 46, 'DISARM!', '#fb923c', 18);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#fb923c', 10, 220, false);
+            AudioV2.play('disarm');
+            break;
+          case 'pickup':
+            EffectsV2.spawnRing(fx, ev.x, ev.y, '#34d399', 8, 42, 0.24, 1.8);
+            break;
+          case 'totem':
+            EffectsV2.spawnText(fx, ev.x, ev.y - 52, 'NAFAS SURGA!', '#34d399', 20);
+            EffectsV2.spawnRing(fx, ev.x, ev.y, '#34d399', 14, 110, 0.44, 2.8);
+            break;
+          case 'impactFrame':
+            EffectsV2.triggerImpactFrame(fx, ev.dur || 0.048, ev.dark !== false);
+            break;
+          case 'overdrive':
+            EffectsV2.spawnText(fx, cam.x, EngineV2.FLOOR_Y - 190, `OVERDRIVE ${ev.label}!`, ev.level === 4 ? '#fb7185' : '#f5c442', 24);
+            AudioV2.play('overdrive');
+            break;
+          case 'ko':
+            EffectsV2.triggerImpactFrame(fx, 0.055, true);
+            EffectsV2.addShake(fx, 12);
+            AudioV2.play('ko');
+            break;
+          default:
+            break;
         }
       }
 
       function initDuel() {
         const p1Id = ui.swapped ? 'yaya_killer' : 'andre';
         const p2Id = ui.swapped ? 'andre' : 'yaya_killer';
-        floatTexts.length = 0;
-        sparks.length = 0;
-        cam.shake = 0;
+        EffectsV2.clear(fx);
         duel = EngineV2.createDuel({
           p1: p1Id,
           p2: p2Id,
@@ -258,7 +332,7 @@
         p2Tier.textContent = duel.p2.tierLabel;
         resultOverlay.classList.remove('show');
         cam.x = (duel.p1.x + duel.p2.x) * 0.5;
-        cam.y = EngineV2.FLOOR_Y - 95;
+        cam.y = EngineV2.FLOOR_Y - (ui.viewH < 460 ? 68 : 96);
         syncHud();
       }
 
@@ -319,25 +393,18 @@
         const p2 = duel.p2;
         const midX = (p1.x + p2.x) * 0.5;
         const minY = Math.min(p1.y, p2.y);
-        const targetY = Math.min(EngineV2.FLOOR_Y - 76, (minY + EngineV2.FLOOR_Y) * 0.5 - 70);
-        const spanX = Math.abs(p2.x - p1.x) + 310;
-        const baseScale = ui.viewH < 460 ? 0.58 : 1.0;
-        const targetZoom = Math.max(1.05 * baseScale, Math.min(2.35 * baseScale, (ui.viewW * 0.86) / Math.max(260, spanX)));
+        const isShort = ui.viewH < 460;
+        // Raise floor padding cleanly on short 844x390 landscape so feet & scythe tips stay clear of bottom bar
+        const floorLift = isShort ? 58 : 76;
+        const targetY = Math.min(EngineV2.FLOOR_Y - floorLift, (minY + EngineV2.FLOOR_Y) * 0.5 - (isShort ? 56 : 70));
+        const spanX = Math.abs(p2.x - p1.x) + (isShort ? 360 : 320);
+        const baseScale = isShort ? 0.52 : 1.0;
+        const targetZoom = Math.max(0.95 * baseScale, Math.min(2.25 * baseScale, (ui.viewW * 0.86) / Math.max(260, spanX)));
 
         const k = dt > 0 ? Math.min(1, dt * 6.5) : 1;
         cam.x += (midX - cam.x) * k;
         cam.y += (targetY - cam.y) * k;
         cam.zoom += (targetZoom - cam.zoom) * k;
-
-        if (cam.shake > 0.1) {
-          cam.shakeX = (Math.random() - 0.5) * 2 * cam.shake;
-          cam.shakeY = (Math.random() - 0.5) * 2 * cam.shake;
-          cam.shake *= Math.pow(0.01, dt);
-        } else {
-          cam.shake = 0;
-          cam.shakeX = 0;
-          cam.shakeY = 0;
-        }
       }
 
       function updateVisualSprings(dt) {
@@ -359,13 +426,11 @@
       function drawArenaBackdrop() {
         const w = ui.viewW;
         const h = ui.viewH;
-        // Flat deep navy dojo bands (0 createLinearGradient, 0 shadowBlur)
         ctx.fillStyle = ui.theme === 'shadow' ? '#0b1224' : '#081024';
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = ui.theme === 'shadow' ? 'rgba(245,196,66,0.06)' : 'rgba(56,189,248,0.04)';
         ctx.fillRect(0, h * 0.16, w, h * 0.52);
 
-        // Soft geometric dojo moon / ring behind fighters (flat translucent disc)
         ctx.save();
         ctx.translate(w * 0.5, h * 0.44);
         ctx.fillStyle = ui.theme === 'shadow' ? 'rgba(245,196,66,0.14)' : 'rgba(245,196,66,0.08)';
@@ -380,11 +445,9 @@
 
       function drawWorldFloorAndWalls() {
         const fy = EngineV2.FLOOR_Y;
-        // Floor slab
         ctx.fillStyle = ui.theme === 'shadow' ? '#0f172a' : '#0d1833';
         ctx.fillRect(0, fy, EngineV2.WORLD_W, EngineV2.WORLD_H - fy + 260);
 
-        // Perspective grid lines along floor
         ctx.strokeStyle = 'rgba(245,196,66,0.14)';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -398,7 +461,6 @@
         }
         ctx.stroke();
 
-        // Main floor line
         ctx.strokeStyle = '#f5c442';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
@@ -406,7 +468,6 @@
         ctx.lineTo(EngineV2.WORLD_W - EngineV2.WALL_PAD, fy);
         ctx.stroke();
 
-        // Wall pillar bounds
         ctx.fillStyle = 'rgba(245,196,66,0.16)';
         ctx.fillRect(0, 0, EngineV2.WALL_PAD, fy);
         ctx.fillRect(EngineV2.WORLD_W - EngineV2.WALL_PAD, 0, EngineV2.WALL_PAD, fy);
@@ -430,14 +491,12 @@
         const active = f.state === 'attack' && f.attack && f.attack.elapsed >= f.attack.hitOn && f.attack.elapsed <= f.attack.hitOff;
 
         ctx.save();
-        // Body radius circle
         ctx.strokeStyle = f.side === 'p1' ? 'rgba(245,196,66,0.75)' : 'rgba(255,77,166,0.75)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.arc(c.x, c.y, b.radius, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Melee reach bracket
         ctx.strokeStyle = active ? 'rgba(251,113,133,0.95)' : 'rgba(56,189,248,0.45)';
         ctx.lineWidth = active ? 2.4 : 1.2;
         ctx.beginPath();
@@ -447,7 +506,6 @@
         ctx.lineTo(c.x + f.facing * b.meleeReach, c.y + 12);
         ctx.stroke();
 
-        // Strike point dot
         ctx.fillStyle = active ? '#fb7185' : '#38bdf8';
         ctx.beginPath();
         ctx.arc(tip.x, tip.y, active ? 5.5 : 3.5, 0, Math.PI * 2);
@@ -488,62 +546,6 @@
         }
       }
 
-      function renderEffects(dt) {
-        for (let i = sparks.length - 1; i >= 0; i--) {
-          const s = sparks[i];
-          if (!ui.paused) s.life -= dt;
-          if (s.life <= 0) {
-            sparks.splice(i, 1);
-            continue;
-          }
-          const u = 1 - s.life / s.maxLife;
-          const r = s.r0 + (s.r1 - s.r0) * u;
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, 1 - u);
-          ctx.strokeStyle = s.color;
-          ctx.lineWidth = 1.5 * (1 - u) + 0.35;
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
-          ctx.stroke();
-          // 4 crisp radiating spark ticks
-          ctx.lineWidth = 1.2 * (1 - u) + 0.3;
-          ctx.beginPath();
-          for (let k = 0; k < 4; k++) {
-            const ang = k * (Math.PI * 0.5) + 0.4;
-            const rIn = r * 0.78;
-            const rOut = r * 1.18;
-            ctx.moveTo(s.x + Math.cos(ang) * rIn, s.y + Math.sin(ang) * rIn);
-            ctx.lineTo(s.x + Math.cos(ang) * rOut, s.y + Math.sin(ang) * rOut);
-          }
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        for (let i = floatTexts.length - 1; i >= 0; i--) {
-          const t = floatTexts[i];
-          if (!ui.paused) {
-            t.life -= dt;
-            t.y += t.vy * dt;
-            t.vy *= Math.pow(0.18, dt);
-          }
-          if (t.life <= 0) {
-            floatTexts.splice(i, 1);
-            continue;
-          }
-          const alpha = Math.min(1, (t.life / t.maxLife) * 1.4);
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          ctx.font = `900 ${t.size}px ui-monospace, Menlo, monospace`;
-          ctx.textAlign = 'center';
-          ctx.lineWidth = 3.5;
-          ctx.strokeStyle = 'rgba(7, 13, 28, 0.9)';
-          ctx.strokeText(t.text, t.x, t.y);
-          ctx.fillStyle = t.color;
-          ctx.fillText(t.text, t.x, t.y);
-          ctx.restore();
-        }
-      }
-
       function applyHumanInput() {
         if (ui.mode !== 'p1-ai' || !duel) return;
         let moveX = 0;
@@ -555,22 +557,33 @@
           crouch: Boolean(keys.KeyS || keys.ArrowDown),
           attack: Boolean(keys.KeyJ || keys.Space),
           dash: Boolean(keys.KeyK || keys.ShiftLeft),
-          guard: Boolean(keys.KeyL)
+          guard: Boolean(keys.KeyL),
+          sig: Boolean(keys.KeyU),
+          ult: Boolean(keys.KeyI)
         });
       }
 
-      function renderFrame(dt) {
+      function renderFrame() {
         drawArenaBackdrop();
+        const isShort = ui.viewH < 460;
         ctx.save();
-        ctx.translate(ui.viewW * 0.5 + cam.shakeX, ui.viewH * 0.54 + cam.shakeY);
+        ctx.translate(ui.viewW * 0.5 + fx.shakeX, ui.viewH * (isShort ? 0.50 : 0.54) + fx.shakeY);
         ctx.scale(cam.zoom, cam.zoom);
         ctx.translate(-cam.x, -cam.y);
 
         drawWorldFloorAndWalls();
+        EffectsV2.drawDroppedWeapons(ctx, duel.droppedWeapons, duel.time);
+        EffectsV2.drawAfterimages(ctx, fx);
         renderFighter(duel.p1, visuals.p1);
         renderFighter(duel.p2, visuals.p2);
-        renderEffects(dt);
+        if (duel.sorceryState) {
+          EffectsV2.drawProjectiles(ctx, duel.sorceryState.projectiles, duel.time, EngineV2.FLOOR_Y);
+          EffectsV2.drawBeams(ctx, duel.sorceryState.beams, duel.sorceryState.beamStruggle, duel.time);
+        }
+        EffectsV2.drawWorldFx(ctx, fx);
         ctx.restore();
+
+        EffectsV2.drawImpactOverlay(ctx, fx, ui.viewW, ui.viewH);
       }
 
       let lastTime = performance.now();
@@ -587,25 +600,37 @@
             duel.step(subDt);
           }
           updateVisualSprings(scaledDt);
+          EffectsV2.step(fx, rawDt, false);
           updateCamera(rawDt);
           syncHud();
         } else if (duel) {
           updateCamera(rawDt);
         }
 
-        if (duel) renderFrame(rawDt);
+        if (duel) renderFrame();
         requestAnimationFrame(loop);
       }
 
-      // Keyboard bindings
+      function toggleSfx() {
+        ui.sfxOn = !ui.sfxOn;
+        AudioV2.setMuted(!ui.sfxOn);
+        btnSfx.classList.toggle('toggle-on', ui.sfxOn);
+        btnSfx.querySelector('span').textContent = ui.sfxOn ? 'SFX: ON' : 'SFX: OFF';
+        if (Storage) Storage.saveSettings({ sfxVol: ui.sfxOn ? 0.75 : 0 });
+      }
+
+      // First user interaction unlocks Web Audio
+      window.addEventListener('pointerdown', () => AudioV2.unlock(), { once: true });
       window.addEventListener('keydown', (e) => {
+        AudioV2.unlock();
+        if (e.code === 'KeyM' && !e.repeat) toggleSfx();
         keys[e.code] = true;
       });
       window.addEventListener('keyup', (e) => {
         keys[e.code] = false;
       });
 
-      // UI controls
+      // UI Controls
       document.querySelectorAll('#modeGroup .ctrl-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           ui.mode = btn.getAttribute('data-mode');
@@ -654,6 +679,8 @@
         btnHitbox.classList.toggle('toggle-on', ui.showHitbox);
       });
 
+      btnSfx.addEventListener('click', toggleSfx);
+
       document.getElementById('btnSwap').addEventListener('click', () => {
         ui.swapped = !ui.swapped;
         initDuel();
@@ -694,6 +721,23 @@
             syncHud();
           }
         },
+        triggerSig(slot, opts) {
+          if (!duel) return null;
+          return duel.triggerSig(slot === 'p2' ? 'p2' : 'p1', Object.assign({ force: true }, opts || {}));
+        },
+        triggerUlt(slot, opts) {
+          if (!duel) return null;
+          return duel.triggerUlt(slot === 'p2' ? 'p2' : 'p1', Object.assign({ force: true }, opts || {}));
+        },
+        triggerDisarm(slot) {
+          if (!duel) return false;
+          return duel.triggerDisarm(slot === 'p2' ? 'p2' : 'p1');
+        },
+        spawnTestAfterimage(slot) {
+          if (!duel) return;
+          const f = slot === 'p2' ? duel.p2 : duel.p1;
+          EffectsV2.spawnAfterimage(fx, Rig.getSnapshotPose(f), f.aura, { life: 0.36 });
+        },
         step(frames, dt) {
           if (!duel) return;
           const n = Math.max(1, Number(frames) || 1);
@@ -701,10 +745,11 @@
           for (let i = 0; i < n; i++) {
             duel.step(stepDt);
             updateVisualSprings(stepDt);
+            EffectsV2.step(fx, stepDt, false);
             updateCamera(stepDt);
           }
           syncHud();
-          renderFrame(stepDt);
+          renderFrame();
         },
         getMetrics() {
           return duel ? duel.getSnapshot() : null;

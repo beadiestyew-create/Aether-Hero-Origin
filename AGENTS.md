@@ -33,9 +33,9 @@
 - [x] Tahap 3 — Core Moveset Bela Diri (*anticipation → snap → recovery*) + 2 gaya senjata (`star_staff`, `scythe`)
   - [x] Tahap 3A — 12 klip gerak/pertahanan/reaksi + *cross-fade* blending + tab kategori studio
   - [x] Tahap 3B — Combo tangan kosong, `star_staff`, `scythe`, & *smear*
-- [ ] Tahap 4 — Porting sistem tempur V1 via `RigAdapter` (Tier, Mastery, Sorcery, Traits, AI, Audio, VFX)
+- [x] Tahap 4 — Porting sistem tempur V1 via `RigAdapter` (Tier, Mastery, Sorcery, Traits, AI, Audio, VFX)
   - [x] Tahap 4A — Data 2 Hero Base, Tier/Mastery/Sorcery, 11 Traits, Storage V2, & audit `RigAdapter`
   - [x] Tahap 4B — Engine tempur, AI, collision & sorcery proyektil via `RigAdapter`
-  - [ ] Tahap 4C — Audio SFX & VFX tanpa `shadowBlur`
+  - [x] Tahap 4C — Audio SFX & VFX tanpa `shadowBlur`
 - [ ] Tahap 5 — Rakit 2 Hero Inti Base (Andre & Yaya Killer)
 - [ ] Tahap 6 — UI Navy-Kuning *Slanted* & Deploy Preview
