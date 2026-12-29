@@ -216,6 +216,55 @@
     }
   }
 
+  const _blendScratch = Skel.createEmptyPose();
+
+  function copyPose(src, dst) {
+    if (!src || !dst) return dst;
+    dst.hip.x = src.hip.x;
+    dst.hip.y = src.hip.y;
+    dst.hip.rot = src.hip.rot;
+    for (let i = 0; i < ANGLE_KEYS.length; i++) {
+      const name = ANGLE_KEYS[i];
+      dst.angles[name] = src.angles[name];
+    }
+    dst.ikF.w = src.ikF.w;
+    dst.ikF.x = src.ikF.x;
+    dst.ikF.y = src.ikF.y;
+    dst.ikF.roll = src.ikF.roll;
+    dst.ikB.w = src.ikB.w;
+    dst.ikB.x = src.ikB.x;
+    dst.ikB.y = src.ikB.y;
+    dst.ikB.roll = src.ikB.roll;
+    dst.hands.F = src.hands.F;
+    dst.hands.B = src.hands.B;
+    dst.expr = src.expr;
+    return dst;
+  }
+
+  function blendPose(fromPose, toPose, alpha, outPose) {
+    const u = clamp(alpha, 0, 1);
+    const dst = outPose || Skel.createEmptyPose();
+    dst.hip.x = lerp(fromPose.hip.x, toPose.hip.x, u);
+    dst.hip.y = lerp(fromPose.hip.y, toPose.hip.y, u);
+    dst.hip.rot = lerp(fromPose.hip.rot, toPose.hip.rot, u);
+    for (let i = 0; i < ANGLE_KEYS.length; i++) {
+      const name = ANGLE_KEYS[i];
+      dst.angles[name] = lerp(fromPose.angles[name] || 0, toPose.angles[name] || 0, u);
+    }
+    dst.ikF.w = clamp(lerp(fromPose.ikF.w, toPose.ikF.w, u), 0, 1);
+    dst.ikF.x = lerp(fromPose.ikF.x, toPose.ikF.x, u);
+    dst.ikF.y = lerp(fromPose.ikF.y, toPose.ikF.y, u);
+    dst.ikF.roll = clamp(lerp(fromPose.ikF.roll, toPose.ikF.roll, u), -0.5, 1.0);
+    dst.ikB.w = clamp(lerp(fromPose.ikB.w, toPose.ikB.w, u), 0, 1);
+    dst.ikB.x = lerp(fromPose.ikB.x, toPose.ikB.x, u);
+    dst.ikB.y = lerp(fromPose.ikB.y, toPose.ikB.y, u);
+    dst.ikB.roll = clamp(lerp(fromPose.ikB.roll, toPose.ikB.roll, u), -0.5, 1.0);
+    dst.hands.F = u < 0.45 ? fromPose.hands.F : toPose.hands.F;
+    dst.hands.B = u < 0.45 ? fromPose.hands.B : toPose.hands.B;
+    dst.expr = u < 0.45 ? fromPose.expr : toPose.expr;
+    return dst;
+  }
+
   /**
    * Lightweight playback state for any actor or sandbox.
    */
@@ -227,19 +276,47 @@
       paused: false,
       loopOverride: null, // null = follow clip.loop
       pose: Skel.createEmptyPose(),
+      blendFromPose: Skel.createEmptyPose(),
+      blendEnabled: true,
+      blendDuration: 0.12,
+      blendTime: 0,
+      isBlending: false,
       lastEvent: null,
       lastEventAge: 99
     };
   }
 
-  function setPlayerClip(player, clipId, resetTime) {
+  function setPlayerClip(player, clipId, resetTime, blendOpts) {
     const clip = typeof clipId === 'string' ? getClip(clipId) : clipId;
     if (!clip) return null;
+
+    const prevId = player.clipId;
+    const explicitBlend = blendOpts && blendOpts.blend != null ? Boolean(blendOpts.blend) : null;
+    const wantBlend =
+      prevId &&
+      prevId !== clip.id &&
+      !player.paused &&
+      (explicitBlend != null ? explicitBlend : player.blendEnabled);
+
+    if (wantBlend) {
+      copyPose(player.pose, player.blendFromPose);
+      const dur = (blendOpts && blendOpts.duration != null) ? Number(blendOpts.duration) : 0.12;
+      player.blendDuration = Math.max(0.02, dur || 0.12);
+      player.blendTime = 0;
+      player.isBlending = true;
+    } else {
+      player.isBlending = false;
+      player.blendTime = 0;
+    }
+
     player.clipId = clip.id;
     if (resetTime !== false) {
       player.t = 0;
     }
-    sampleClip(clip, player.t, player.pose);
+
+    if (!player.isBlending) {
+      sampleClip(clip, player.t, player.pose);
+    }
     return clip;
   }
 
@@ -252,6 +329,10 @@
     const shouldLoop = player.loopOverride != null ? player.loopOverride : clip.loop;
     const safeDt = Math.max(0, Number(dt) || 0);
     player.lastEventAge += safeDt;
+
+    if (opts && opts.scrubbing) {
+      player.isBlending = false;
+    }
 
     if (!player.paused && safeDt > 0) {
       const prevT = player.t;
@@ -276,9 +357,24 @@
         player.lastEventAge = 0;
         if (onEvent) onEvent(ev, c);
       });
+
+      if (player.isBlending) {
+        // Respect slow-mo lightly so blend transitions can be inspected at 0.25x
+        const bScale = Math.min(1, Math.max(0.25, player.speed || 1));
+        player.blendTime += safeDt * bScale;
+        if (player.blendTime >= player.blendDuration) {
+          player.isBlending = false;
+        }
+      }
     }
 
-    sampleClip(clip, player.t, player.pose);
+    if (player.isBlending) {
+      sampleClip(clip, player.t, _blendScratch);
+      const rawA = clamp(player.blendTime / player.blendDuration, 0, 1);
+      blendPose(player.blendFromPose, _blendScratch, EASE.easeOutCubic(rawA), player.pose);
+    } else {
+      sampleClip(clip, player.t, player.pose);
+    }
 
     if (overrides) {
       applyOverrides(player.pose, overrides);
@@ -407,6 +503,8 @@
     getClip,
     listClips,
     sampleClip,
+    copyPose,
+    blendPose,
     collectEvents,
     createPlayer,
     setPlayerClip,

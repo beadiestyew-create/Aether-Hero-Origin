@@ -596,6 +596,35 @@ body {
   line-height: 1.3;
 }
 
+/* Clip category tabs & wrapped grid */
+.seg.clip-cat-tabs {
+  margin-bottom: 5px;
+}
+
+.seg.clip-cat-tabs .seg-btn {
+  padding: 3.5px 4px;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+
+.clip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  max-height: 92px;
+  overflow-y: auto;
+  padding-right: 1px;
+}
+
+.clip-grid .seg-btn {
+  padding: 4px 3px;
+  font-size: 10px;
+}
+
+.clip-grid.grid-legacy {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 /* Compact landscape mobile (844x390) */
 @media (max-height: 460px), (max-width: 960px) {
   .topbar {
@@ -625,6 +654,14 @@ body {
   .seg-btn {
     padding: 2.5px 4px;
     font-size: 9.5px;
+  }
+  .clip-grid {
+    max-height: 62px;
+    gap: 3px;
+  }
+  .clip-grid .seg-btn {
+    padding: 2.5px 2px;
+    font-size: 9px;
   }
   .slider-list {
     gap: 2px;

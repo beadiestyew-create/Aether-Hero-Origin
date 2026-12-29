@@ -48,15 +48,16 @@
             <div class="playback-group">
               <button type="button" class="pb-btn primary" id="btnPlay"><span>Pause</span></button>
               <button type="button" class="pb-btn active" id="btnLoop"><span>Loop: ON</span></button>
-              <div class="seg" id="speedSeg" style="margin-left:6px">
+              <button type="button" class="pb-btn active" id="btnBlend"><span>Blend: ON</span></button>
+              <div class="seg" id="speedSeg" style="margin-left:4px">
                 <button type="button" class="seg-btn" data-speed="0.25"><span>0.25×</span></button>
                 <button type="button" class="seg-btn" data-speed="0.5"><span>0.5×</span></button>
                 <button type="button" class="seg-btn active" data-speed="1"><span>1.0×</span></button>
               </div>
             </div>
             <div class="time-readout">
-              <strong id="clipLabel">Idle Breath</strong> ·
-              t=<strong id="tNormText">0.00</strong> (<span id="tSecText">0.00s / 2.20s</span>)
+              <strong id="clipLabel">Idle Stance</strong> ·
+              t=<strong id="tNormText">0.00</strong> (<span id="tSecText">0.00s / 1.60s</span>)
             </div>
           </div>
 
@@ -117,14 +118,15 @@
 
         <div class="panel-block">
           <div class="panel-head">
-            <span class="panel-title">Klip Uji OriginClip</span>
+            <span class="panel-title">Klip OriginClip</span>
+            <span class="panel-title" id="clipCountTag" style="color:var(--text-dim)">7 KLIP</span>
           </div>
-          <div class="seg grid-4" id="clipSeg">
-            <button type="button" class="seg-btn active" data-clip="idle_breath"><span>Idle</span></button>
-            <button type="button" class="seg-btn" data-clip="walk_loop"><span>Walk</span></button>
-            <button type="button" class="seg-btn" data-clip="crouch_test"><span>Crouch</span></button>
-            <button type="button" class="seg-btn" data-clip="kick_snap"><span>Kick</span></button>
+          <div class="seg clip-cat-tabs" id="clipCatSeg">
+            <button type="button" class="seg-btn active" data-cat="gerak"><span>Gerak</span></button>
+            <button type="button" class="seg-btn" data-cat="bertahan"><span>Bertahan</span></button>
+            <button type="button" class="seg-btn" data-cat="lama"><span>Lama</span></button>
           </div>
+          <div class="clip-grid" id="clipSeg"></div>
         </div>
 
         <div class="panel-block">
@@ -182,6 +184,7 @@
   <script src="js/skeleton-v2.js"></script>
   <script src="js/anim-v2.js"></script>
   <script src="js/sample-clips-v2.js"></script>
+  <script src="js/clips-core-v2.js"></script>
   <script src="js/render-core-v2.js"></script>
   <script src="js/render-body-v2.js"></script>
   <script>
@@ -207,6 +210,8 @@
       const eventToast = document.getElementById('eventToast');
       const eventToastText = document.getElementById('eventToastText');
       const clipLabel = document.getElementById('clipLabel');
+      const clipCountTag = document.getElementById('clipCountTag');
+      const clipSeg = document.getElementById('clipSeg');
       const tNormText = document.getElementById('tNormText');
       const tSecText = document.getElementById('tSecText');
       const scrubber = document.getElementById('scrubber');
@@ -216,8 +221,34 @@
       const markerLayer = document.getElementById('markerLayer');
       const btnPlay = document.getElementById('btnPlay');
       const btnLoop = document.getElementById('btnLoop');
+      const btnBlend = document.getElementById('btnBlend');
       const btnCopyJson = document.getElementById('btnCopyJson');
       const btnResetOv = document.getElementById('btnResetOv');
+
+      const CLIP_CATEGORIES = {
+        gerak: [
+          { id: 'idle_stance', label: 'Idle' },
+          { id: 'walk_fwd', label: 'Walk+' },
+          { id: 'walk_back', label: 'Walk-' },
+          { id: 'run_fwd', label: 'Run' },
+          { id: 'dash_fwd', label: 'Dash' },
+          { id: 'jump_air', label: 'Jump' },
+          { id: 'crouch_hold', label: 'Crouch' }
+        ],
+        bertahan: [
+          { id: 'guard_hold', label: 'Guard' },
+          { id: 'parry_snap', label: 'Parry' },
+          { id: 'hit_stagger', label: 'Hit' },
+          { id: 'knockdown', label: 'Down' },
+          { id: 'getup_flip', label: 'Getup' }
+        ],
+        lama: [
+          { id: 'idle_breath', label: 'Idle B' },
+          { id: 'walk_loop', label: 'Walk L' },
+          { id: 'crouch_test', label: 'Crouch T' },
+          { id: 'kick_snap', label: 'Kick' }
+        ]
+      };
 
       const ovInputs = {
         hipY: document.getElementById('ovHipY'),
@@ -240,7 +271,8 @@
         theme: 'classic', // 'classic' | 'shadow'
         rigMode: 'male', // 'male' | 'female' | 'both'
         facing: 1,
-        clipId: 'idle_breath',
+        clipCat: 'gerak',
+        clipId: 'idle_stance',
         camZoom: 1.0,
         camFocusY: 0.48,
         dualGap: 0,
@@ -723,6 +755,12 @@
             windX: backSign * 260 + breeze,
             floorY: floorY - 2
           });
+          for (let n = 0; n < act.hair.nodes.length; n++) {
+            if (act.hair.nodes[n].y > floorY - 2) act.hair.nodes[n].y = floorY - 2;
+          }
+          for (let n = 0; n < act.cape.nodes.length; n++) {
+            if (act.cape.nodes[n].y > floorY - 2) act.cape.nodes[n].y = floorY - 2;
+          }
           Skel.stepBustSpring(act.skel, springDt, state.layers.spring);
         }
 
@@ -840,6 +878,41 @@
         resetSprings();
       });
 
+      function findClipCategory(clipId) {
+        const cats = Object.keys(CLIP_CATEGORIES);
+        for (let i = 0; i < cats.length; i++) {
+          const list = CLIP_CATEGORIES[cats[i]];
+          for (let j = 0; j < list.length; j++) {
+            if (list[j].id === clipId) return cats[i];
+          }
+        }
+        return 'gerak';
+      }
+
+      function renderClipButtons() {
+        const list = CLIP_CATEGORIES[state.clipCat] || CLIP_CATEGORIES.gerak;
+        clipCountTag.textContent = `${list.length} KLIP`;
+        clipSeg.className = state.clipCat === 'lama' ? 'clip-grid grid-legacy' : 'clip-grid';
+        clipSeg.innerHTML = '';
+        for (let i = 0; i < list.length; i++) {
+          const item = list[i];
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = item.id === state.clipId ? 'seg-btn active' : 'seg-btn';
+          btn.setAttribute('data-clip', item.id);
+          btn.innerHTML = `<span>${item.label}</span>`;
+          clipSeg.appendChild(btn);
+        }
+        document.querySelectorAll('#clipCatSeg .seg-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-cat') === state.clipCat);
+        });
+      }
+
+      bindSegmented('clipCatSeg', 'cat', (cat) => {
+        state.clipCat = cat;
+        renderClipButtons();
+      });
+
       bindSegmented('clipSeg', 'clip', (val) => {
         state.clipId = val;
         Anim.setPlayerClip(player, val, true);
@@ -860,7 +933,7 @@
         btn.classList.toggle('toggle-on', state.layers[key]);
       });
 
-      // Play / Pause / Loop
+      // Play / Pause / Loop / Blend
       btnPlay.addEventListener('click', () => {
         player.paused = !player.paused;
         btnPlay.querySelector('span').textContent = player.paused ? 'Play' : 'Pause';
@@ -870,6 +943,12 @@
         player.loopOverride = !player.loopOverride;
         btnLoop.classList.toggle('active', player.loopOverride);
         btnLoop.querySelector('span').textContent = player.loopOverride ? 'Loop: ON' : 'Loop: OFF';
+      });
+
+      btnBlend.addEventListener('click', () => {
+        player.blendEnabled = !player.blendEnabled;
+        btnBlend.classList.toggle('active', player.blendEnabled);
+        btnBlend.querySelector('span').textContent = player.blendEnabled ? 'Blend: ON' : 'Blend: OFF';
       });
 
       // Scrubber
@@ -974,12 +1053,20 @@
               b.classList.toggle('active', Number(b.getAttribute('data-facing')) === state.facing);
             });
           }
+          if (opts.blend != null) {
+            player.blendEnabled = Boolean(opts.blend);
+            btnBlend.classList.toggle('active', player.blendEnabled);
+            btnBlend.querySelector('span').textContent = player.blendEnabled ? 'Blend: ON' : 'Blend: OFF';
+          }
+          if (opts.paused != null) {
+            player.paused = Boolean(opts.paused);
+            btnPlay.querySelector('span').textContent = player.paused ? 'Play' : 'Pause';
+          }
           if (opts.clipId) {
             state.clipId = opts.clipId;
-            Anim.setPlayerClip(player, opts.clipId, true);
-            document.querySelectorAll('#clipSeg .seg-btn').forEach((b) => {
-              b.classList.toggle('active', b.getAttribute('data-clip') === opts.clipId);
-            });
+            state.clipCat = findClipCategory(opts.clipId);
+            Anim.setPlayerClip(player, opts.clipId, true, player.paused ? { blend: false } : undefined);
+            renderClipButtons();
             syncTimelineMeta();
           }
           if (opts.speed != null) {
@@ -988,10 +1075,6 @@
             document.querySelectorAll('#speedSeg .seg-btn').forEach((b) => {
               b.classList.toggle('active', Number(b.getAttribute('data-speed')) === player.speed);
             });
-          }
-          if (opts.paused != null) {
-            player.paused = Boolean(opts.paused);
-            btnPlay.querySelector('span').textContent = player.paused ? 'Play' : 'Pause';
           }
           if (opts.t != null) {
             player.t = Number(opts.t);
@@ -1033,6 +1116,7 @@
         new ResizeObserver(resizeCanvas).observe(canvasWrap);
       }
       resizeCanvas();
+      renderClipButtons();
       syncTimelineMeta();
       requestAnimationFrame(updateAndRender);
     })();
