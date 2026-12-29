@@ -1,0 +1,336 @@
+/**
+ * js/roster-v2.js — Aether Hero: Origin (Tahap 4A)
+ * Sistem Tier (T0-T5), Mastery (D-S), Sorcery (I-V), Weapon Level (1-3),
+ * rumus statistik tempur V1, dan data 2 Hero Inti Base (Andre & Yaya Killer).
+ *
+ * Tanpa Aryasena, karakter Marvel/DC, maupun varian (God of All / Tiaranoir).
+ * Global namespace: window.AHO.RosterV2.
+ */
+(function (global) {
+  'use strict';
+
+  const AHO = (global.AHO = global.AHO || {});
+
+  const TIERS = Object.freeze([
+    Object.freeze({ tier: 0, label: 'T0', name: 'Absolut / Omnipotent', mult: 4.80 }),
+    Object.freeze({ tier: 1, label: 'T1', name: 'Transenden / Multiversal', mult: 3.45 }),
+    Object.freeze({ tier: 2, label: 'T2', name: 'Kosmik / Realitas', mult: 2.95 }),
+    Object.freeze({ tier: 3, label: 'T3', name: 'Planet / Apex', mult: 2.50 }),
+    Object.freeze({ tier: 4, label: 'T4', name: 'Nasional / Strategis', mult: 2.10 }),
+    Object.freeze({ tier: 5, label: 'T5', name: 'Garda Depan / Elit', mult: 1.75 })
+  ]);
+
+  const MASTERY_LABELS = Object.freeze(['D', 'C', 'B', 'A', 'S']);
+  const MASTERY_NAMES = Object.freeze([
+    'Tanpa Bela Diri',
+    'Pemula',
+    'Ahli',
+    'Master',
+    'Grandmaster'
+  ]);
+  const MASTERY_PARRY_BASE = Object.freeze([0, 0.14, 0.22, 0.28, 0.34]);
+  const MASTERY_PARRY_ARMED_MUL = 1.15;
+  const MASTERY_PARRY_HEAVY_MUL = 0.35;
+  const MASTERY_ATK_BASE = 1.08;
+  const MASTERY_GUARD_BASE = 0.94;
+
+  const MASTERY = Object.freeze([0, 1, 2, 3, 4].map((lv) => Object.freeze({
+    level: lv,
+    grade: MASTERY_LABELS[lv],
+    label: MASTERY_NAMES[lv],
+    parryChance: MASTERY_PARRY_BASE[lv]
+  })));
+
+  // Index 1..5 dipakai langsung sesuai docs/LEGACY_SYSTEMS.md (index 0 cadangan)
+  const SORCERY_ROMAN = Object.freeze(['', 'I', 'II', 'III', 'IV', 'V']);
+  const SORCERY_NAMES = Object.freeze([
+    '',
+    'Tanpa Sihir',
+    'Pemula',
+    'Ahli',
+    'Master',
+    'Grandmaster'
+  ]);
+  const SORCERY_MAX_ELEMS = Object.freeze([0, 0, 2, 3, 4, 4]);
+  const SORCERY_LV_MUL = Object.freeze([1.00, 1.00, 1.03, 1.06, 1.09, 1.12]);
+  const SORCERY_DIFF_BASE = 1.06;
+  const SORCERY_PATTERNS = Object.freeze([
+    Object.freeze([]),
+    Object.freeze([]),
+    Object.freeze(['B1']),
+    Object.freeze(['B1', 'B2', 'B3', 'G1']),
+    Object.freeze(['B1', 'B2', 'B3', 'G1', 'G2', 'L1']),
+    Object.freeze(['B1', 'B2', 'B3', 'G1', 'G2', 'L1', 'L2'])
+  ]);
+
+  const SORCERY = Object.freeze([1, 2, 3, 4, 5].map((lv) => Object.freeze({
+    level: lv,
+    roman: SORCERY_ROMAN[lv],
+    label: SORCERY_NAMES[lv],
+    maxElems: SORCERY_MAX_ELEMS[lv],
+    mult: SORCERY_LV_MUL[lv],
+    patterns: SORCERY_PATTERNS[lv]
+  })));
+
+  const WEAPON_LV_LABELS = Object.freeze(['Pemula', 'Ahli', 'Master']);
+  const WEAPON_LV_MUL = Object.freeze([1.00, 1.00, 1.05, 1.10]);
+  const WEAPON_LV = Object.freeze([1, 2, 3].map((lv) => Object.freeze({
+    level: lv,
+    label: WEAPON_LV_LABELS[lv - 1],
+    mult: WEAPON_LV_MUL[lv],
+    hasMasterMoves: lv >= 3
+  })));
+
+  /**
+   * 2 Hero Inti Orisinal wujud Base (Vertical Slice).
+   */
+  const HEROES = Object.freeze([
+    Object.freeze({
+      id: 'andre',
+      name: 'Andre',
+      category: 'Custom',
+      icon: 'crown',
+      tier: 2,
+      power: 92,
+      speed: 92,
+      energy: 94,
+      skill: 94,
+      mastery: 4,
+      sorcery: 5,
+      weapon: 'star_staff',
+      weaponLv: 3,
+      archetype: 'zoner',
+      mobility: 'flight',
+      beamOrigin: 'weapon',
+      ultBeamOrigin: 'hands',
+      elements: Object.freeze(['cosmic', 'void', 'light', 'telekinesis']),
+      traits: Object.freeze(['adapt', 'ui', 'regen', 'crit']),
+      attributes: Object.freeze(['crown', 'cape']),
+      visuals: Object.freeze(['stoic_glow']),
+      skillNames: Object.freeze(['TITAH AETHER', 'GERHANA MUTLAK', 'SINGULARITAS NOL']),
+      aura: '#f5b841',
+      color: '#0f0a1f',
+      secondary: '#f5b841',
+      accent: '#ffe58f',
+      skinColor: '#f4f4f8',
+      eyeColor: '#141126',
+      bodyType: 'male',
+      bodyBuild: 'athletic',
+      faceStyle: 'expressive',
+      outfitTop: 'coat',
+      outfitBottom: 'greaves',
+      hairStyle: 'short_spiky',
+      hairColor: '#18181b',
+      shoeStyle: 'armor',
+      shoeColor: '#0f0a1f',
+      headStyle: 'plain',
+      scale: 1.04,
+      thick: 1.04,
+      art: Object.freeze({
+        portrait: './assets/art/andre_portrait.webp',
+        full: './assets/art/andre_full.webp'
+      })
+    }),
+    Object.freeze({
+      id: 'yaya_killer',
+      name: 'Yaya Killer',
+      category: 'Custom',
+      icon: 'flower',
+      tier: 3,
+      power: 84,
+      speed: 90,
+      energy: 86,
+      skill: 88,
+      mastery: 2,
+      sorcery: 3,
+      weapon: 'scythe',
+      weaponLv: 2,
+      archetype: 'assassin',
+      mobility: 'hybrid',
+      jumpPower: 1.28,
+      beamOrigin: 'weapon',
+      elements: Object.freeze(['energy', 'light', 'void']),
+      traits: Object.freeze(['lifesteal', 'crit', 'ui']),
+      attributes: Object.freeze(['wings']),
+      visuals: Object.freeze(['floral_win']),
+      skillNames: Object.freeze(['KELOPAK MAUT', 'BADAI SAKURA', 'MEKARSARI VOID']),
+      aura: '#ff4da6',
+      color: '#ec4899',
+      secondary: '#831843',
+      accent: '#ffe4f2',
+      skinColor: '#f3d2b8',
+      eyeColor: '#ff4da6',
+      bodyType: 'female',
+      bodyBuild: 'slim',
+      faceStyle: 'expressive',
+      outfitTop: 'robe',
+      outfitBottom: 'skirt',
+      hairStyle: 'long_ponytail',
+      hairColor: '#431278',
+      shoeStyle: 'boot',
+      shoeColor: '#9d174d',
+      headStyle: 'flower',
+      scale: 0.98,
+      thick: 0.94,
+      art: Object.freeze({
+        portrait: './assets/art/yaya_killer_portrait.webp',
+        full: './assets/art/yaya_killer_full.webp'
+      })
+    })
+  ]);
+
+  const HERO_MAP = Object.create(null);
+  for (let i = 0; i < HEROES.length; i++) {
+    HERO_MAP[HEROES[i].id] = HEROES[i];
+  }
+
+  function clampNum(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return n < min ? min : n > max ? max : n;
+  }
+
+  function normalizeTier(tier) {
+    if (tier === null || tier === undefined || tier === '') return 3;
+    const n = Math.round(Number(tier));
+    if (!Number.isFinite(n) || n < 0 || n > 5) return 3;
+    return n;
+  }
+
+  function getTierInfo(tier) {
+    const idx = normalizeTier(tier);
+    return TIERS[idx];
+  }
+
+  function getMastery(heroOrLevel) {
+    const raw = (heroOrLevel && typeof heroOrLevel === 'object') ? heroOrLevel.mastery : heroOrLevel;
+    if (raw === null || raw === undefined || raw === '') return MASTERY[1];
+    const n = Math.round(Number(raw));
+    const idx = Number.isFinite(n) ? Math.max(0, Math.min(4, n)) : 1;
+    return MASTERY[idx];
+  }
+
+  function getSorcery(heroOrLevel) {
+    const raw = (heroOrLevel && typeof heroOrLevel === 'object') ? heroOrLevel.sorcery : heroOrLevel;
+    if (raw === null || raw === undefined || raw === '') return SORCERY[0];
+    const n = Math.round(Number(raw));
+    const lv = Number.isFinite(n) ? Math.max(1, Math.min(5, n)) : 1;
+    return SORCERY[lv - 1];
+  }
+
+  function getWeaponLv(heroOrLevel) {
+    const raw = (heroOrLevel && typeof heroOrLevel === 'object') ? heroOrLevel.weaponLv : heroOrLevel;
+    if (raw === null || raw === undefined || raw === '') return WEAPON_LV[0];
+    const n = Math.round(Number(raw));
+    const lv = Number.isFinite(n) ? Math.max(1, Math.min(3, n)) : 1;
+    return WEAPON_LV[lv - 1];
+  }
+
+  function getMaxElements(heroOrLevel) {
+    const s = getSorcery(heroOrLevel);
+    return SORCERY_MAX_ELEMS[s.level];
+  }
+
+  function getHero(id) {
+    if (!id) return null;
+    return HERO_MAP[String(id)] || null;
+  }
+
+  function listHeroes() {
+    return HEROES.slice();
+  }
+
+  function formatNum(val) {
+    const n = Math.round(Number(val) || 0);
+    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2).replace(/\.00$/, '') + 'M';
+    if (Math.abs(n) >= 1e4) return (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'K';
+    return String(n);
+  }
+
+  /**
+   * Menghitung statistik tempur sesuai rumus V1 (docs/LEGACY_SYSTEMS.md Bagian 1.2).
+   * - opts.equalized: paksa tier 3 (mult 2.50) & seluruh stat 80.
+   * - opts.equalNoPassives: (aktif bila equalized) kosongkan traits & attributes.
+   */
+  function computeCombatStats(hero, opts) {
+    const src = hero || {};
+    const eq = Boolean(opts && opts.equalized);
+    const noPass = Boolean(eq && opts && opts.equalNoPassives);
+
+    const tier = eq ? 3 : normalizeTier(src.tier);
+    const tierInfo = TIERS[tier];
+    const mult = tierInfo.mult;
+
+    const power = eq ? 80 : clampNum(src.power, 1, 100, 70);
+    const speed = eq ? 80 : clampNum(src.speed, 1, 100, 70);
+    const energy = eq ? 80 : clampNum(src.energy, 1, 100, 70);
+    const skill = eq ? 80 : clampNum(src.skill, 1, 100, 70);
+
+    const maxHp = Math.max(1200, Math.round((3200 + power * 28 + energy * 10) * Math.pow(mult, 0.85)));
+    const atk = Math.max(8, (14 + power * 0.36) * Math.pow(mult, 0.80) * 5);
+    const maxEn = Math.max(80, 100 + Math.round((energy - 50) * 0.6));
+    const enRegen = 3.4 + energy * 0.05;
+    const speedRating = (25 + speed * 0.95) * (eq ? 1 : (1 + (5 - tier) * 0.05));
+
+    const masteryInfo = getMastery(src);
+    const sorceryInfo = getSorcery(src);
+    const weaponLvInfo = getWeaponLv(src);
+
+    return {
+      tier,
+      tierLabel: tierInfo.label,
+      tierMult: mult,
+      power,
+      speed,
+      energy,
+      skill,
+      maxHp,
+      atk,
+      maxEn,
+      enRegen,
+      speedRating,
+      mastery: masteryInfo.level,
+      masteryGrade: masteryInfo.grade,
+      sorcery: sorceryInfo.level,
+      sorceryRoman: sorceryInfo.roman,
+      sorceryMul: sorceryInfo.mult,
+      weaponLv: weaponLvInfo.level,
+      weaponMul: weaponLvInfo.mult,
+      traits: noPass ? [] : (Array.isArray(src.traits) ? src.traits.slice() : []),
+      attributes: noPass ? [] : (Array.isArray(src.attributes) ? src.attributes.slice() : []),
+      equalized: eq,
+      equalNoPassives: noPass
+    };
+  }
+
+  AHO.RosterV2 = {
+    TIERS,
+    MASTERY,
+    MASTERY_LABELS,
+    MASTERY_PARRY_BASE,
+    MASTERY_PARRY_ARMED_MUL,
+    MASTERY_PARRY_HEAVY_MUL,
+    MASTERY_ATK_BASE,
+    MASTERY_GUARD_BASE,
+    SORCERY,
+    SORCERY_ROMAN,
+    SORCERY_MAX_ELEMS,
+    SORCERY_LV_MUL,
+    SORCERY_PATTERNS,
+    SORCERY_DIFF_BASE,
+    WEAPON_LV,
+    WEAPON_LV_LABELS,
+    WEAPON_LV_MUL,
+    HEROES,
+    getHero,
+    listHeroes,
+    normalizeTier,
+    getTierInfo,
+    getMastery,
+    getSorcery,
+    getWeaponLv,
+    getMaxElements,
+    computeCombatStats,
+    formatNum
+  };
+})(window);

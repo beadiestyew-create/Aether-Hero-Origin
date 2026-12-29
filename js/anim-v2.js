@@ -445,7 +445,8 @@
         return { x: (f && f.x) || 0, y: ((f && f.y) || 0) - 60, angle: defaultAngle };
       }
       if (originType === 'eyes') {
-        return { x: sk.eyes.x, y: sk.eyes.y, angle: sk.headAngle + (facing === 1 ? 0 : Math.PI) };
+        const ang = Math.atan2(sk.eyes.y - sk.head.y, sk.eyes.x - sk.head.x);
+        return { x: sk.eyes.x, y: sk.eyes.y, angle: ang };
       }
       if (originType === 'hands' || originType === 'hand') {
         const mx = (sk.handF.x + sk.handB.x) * 0.5;
@@ -491,7 +492,11 @@
         duration: clip.duration,
         loop: clip.loop,
         phases: { ...clip.phases },
-        events: clip.events.map((e) => ({ ...e }))
+        events: clip.events.map((e) => (
+          e && e.data && typeof e.data === 'object'
+            ? { ...e, data: { ...e.data } }
+            : { ...e }
+        ))
       };
     }
   };

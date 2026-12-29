@@ -23,7 +23,7 @@
 - `_legacy_ref/` — Kode mentah non-rig V1 untuk referensi *porting* sementara. **DILARANG** menyalin kode rig/renderer lama atau merujuk `poses.js`/`DIM` lama. Folder ini akan dihapus setelah Tahap 4 selesai.
 
 ## Backlog Catatan Porting (Tahap 4)
-- Sinkronkan angka trait `ui` (Ultra Instinct): teks V1 `+14%` vs kode V1 `0.10` (`+10%`) — konfirmasi pilihan final ke user sebelum mengunci.
+- [x] Trait `ui` (Ultra Instinct) disinkronkan ke **`+10%` (`0.10`)** pada teks & kode (`js/traits-v2.js`), selaras dengan implementasi aktual V1.
 - Trait `Darkhold` (magic damage +30%; 2× lipat vs tier lebih unggul) disimpan sebagai *backlog* opsional untuk hero penyihir nanti.
 
 ## Roadmap Status
@@ -34,5 +34,8 @@
   - [x] Tahap 3A — 12 klip gerak/pertahanan/reaksi + *cross-fade* blending + tab kategori studio
   - [x] Tahap 3B — Combo tangan kosong, `star_staff`, `scythe`, & *smear*
 - [ ] Tahap 4 — Porting sistem tempur V1 via `RigAdapter` (Tier, Mastery, Sorcery, Traits, AI, Audio, VFX)
+  - [x] Tahap 4A — Data 2 Hero Base, Tier/Mastery/Sorcery, 11 Traits, Storage V2, & audit `RigAdapter`
+  - [ ] Tahap 4B — Engine tempur, AI, collision & sorcery proyektil via `RigAdapter`
+  - [ ] Tahap 4C — Audio SFX & VFX tanpa `shadowBlur`
 - [ ] Tahap 5 — Rakit 2 Hero Inti Base (Andre & Yaya Killer)
 - [ ] Tahap 6 — UI Navy-Kuning *Slanted* & Deploy Preview
