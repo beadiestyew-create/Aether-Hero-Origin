@@ -1,0 +1,419 @@
+/**
+ * js/anim-v2.js — Aether Hero: Origin
+ * Pemutar & interpolator klip animasi format OriginClip, easing suite,
+ * event dispatcher, dan kontrak awal RigAdapter (jembatan untuk logika tempur).
+ *
+ * Tanpa bundler/framework. 0 shadowBlur. Global namespace: window.AHO.
+ */
+(function (global) {
+  'use strict';
+
+  const AHO = (global.AHO = global.AHO || {});
+  const Skel = AHO.SkeletonV2;
+
+  const EASE = Object.freeze({
+    linear: (t) => t,
+    easeInOutSine: (t) => -(Math.cos(Math.PI * t) - 1) / 2,
+    easeOutCubic: (t) => 1 - Math.pow(1 - t, 3),
+    easeOutExpo: (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t)),
+    easeInBack: (t) => {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return c3 * t * t * t - c1 * t * t;
+    }
+  });
+
+  const ANGLE_KEYS = Object.freeze([
+    'spineLower',
+    'spineMid',
+    'spineUpper',
+    'neck',
+    'head',
+    'clavicleF',
+    'shoulderF',
+    'elbowF',
+    'wristF',
+    'clavicleB',
+    'shoulderB',
+    'elbowB',
+    'wristB',
+    'thighF',
+    'shinF',
+    'ankleF',
+    'toeF',
+    'thighB',
+    'shinB',
+    'ankleB',
+    'toeB'
+  ]);
+
+  const _clips = Object.create(null);
+
+  function clamp(v, lo, hi) {
+    return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  function getEaseFn(name) {
+    return (name && EASE[name]) || EASE.easeInOutSine;
+  }
+
+  function registerClip(clip) {
+    if (!clip || !clip.id || !Array.isArray(clip.keys) || clip.keys.length === 0) {
+      throw new Error('OriginClip tidak valid: wajib memiliki id dan keys[].');
+    }
+    const sortedKeys = clip.keys.slice().sort((a, b) => a.t - b.t);
+    const normalized = {
+      id: clip.id,
+      label: clip.label || clip.id,
+      duration: Math.max(0.05, Number(clip.duration) || 0.8),
+      loop: Boolean(clip.loop),
+      phases: {
+        anticipationEnd: clip.phases && clip.phases.anticipationEnd != null ? clip.phases.anticipationEnd : 0.25,
+        activeEnd: clip.phases && clip.phases.activeEnd != null ? clip.phases.activeEnd : 0.45
+      },
+      keys: sortedKeys,
+      events: Array.isArray(clip.events)
+        ? clip.events.slice().sort((a, b) => a.t - b.t)
+        : []
+    };
+    _clips[normalized.id] = normalized;
+    return normalized;
+  }
+
+  function getClip(clipId) {
+    return _clips[clipId] || null;
+  }
+
+  function listClips() {
+    return Object.keys(_clips).map((id) => _clips[id]);
+  }
+
+  function resolveAngle(key, propName) {
+    if (key.angles && key.angles[propName] != null) return key.angles[propName];
+    return Skel.DEFAULT_ANGLES[propName] != null ? Skel.DEFAULT_ANGLES[propName] : 0;
+  }
+
+  function resolveIK(key, side) {
+    const ik = key[side];
+    const defX = side === 'ikF' ? 0.065 : -0.075;
+    if (!ik) return { w: 1, x: defX, y: 0, roll: 0 };
+    return {
+      w: ik.w != null ? ik.w : 1,
+      x: ik.x != null ? ik.x : defX,
+      y: ik.y != null ? ik.y : 0,
+      roll: ik.roll != null ? ik.roll : 0
+    };
+  }
+
+  /**
+   * Samples an OriginClip at normalized time tNorm in [0, 1] into `outPose`.
+   * Note: `k1.ease` controls the interpolation curve going from `k0 -> k1`
+   * (or falls back to `k0.ease` when `k1.ease` is omitted).
+   */
+  function sampleClip(clip, tNorm, outPose) {
+    const pose = outPose || Skel.createEmptyPose();
+    if (!clip || !clip.keys || clip.keys.length === 0) return pose;
+
+    const keys = clip.keys;
+    const t = clamp(tNorm, 0, 1);
+
+    if (keys.length === 1) {
+      const k = keys[0];
+      pose.hip.x = (k.hip && k.hip.x) || 0;
+      pose.hip.y = (k.hip && k.hip.y) || 0;
+      pose.hip.rot = (k.hip && k.hip.rot) || 0;
+      for (let i = 0; i < ANGLE_KEYS.length; i++) {
+        const name = ANGLE_KEYS[i];
+        pose.angles[name] = resolveAngle(k, name);
+      }
+      const fIK = resolveIK(k, 'ikF');
+      const bIK = resolveIK(k, 'ikB');
+      Object.assign(pose.ikF, fIK);
+      Object.assign(pose.ikB, bIK);
+      pose.hands.F = (k.hands && k.hands.F) || 'fist';
+      pose.hands.B = (k.hands && k.hands.B) || 'fist';
+      pose.expr = k.expr || 'calm';
+      return pose;
+    }
+
+    let k0 = keys[0];
+    let k1 = keys[keys.length - 1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (t >= keys[i].t && t <= keys[i + 1].t) {
+        k0 = keys[i];
+        k1 = keys[i + 1];
+        break;
+      }
+    }
+    if (t <= keys[0].t) {
+      k0 = keys[0];
+      k1 = keys[0];
+    } else if (t >= keys[keys.length - 1].t) {
+      k0 = keys[keys.length - 1];
+      k1 = keys[keys.length - 1];
+    }
+
+    const span = k1.t - k0.t;
+    const rawU = span > 1e-6 ? clamp((t - k0.t) / span, 0, 1) : 0;
+    const easeFn = getEaseFn(k1.ease || k0.ease);
+    const u = easeFn(rawU);
+
+    // Hip
+    const h0 = k0.hip || {};
+    const h1 = k1.hip || {};
+    pose.hip.x = lerp(h0.x || 0, h1.x || 0, u);
+    pose.hip.y = lerp(h0.y || 0, h1.y || 0, u);
+    pose.hip.rot = lerp(h0.rot || 0, h1.rot || 0, u);
+
+    // Angles (all optional -> defaults cleanly)
+    for (let i = 0; i < ANGLE_KEYS.length; i++) {
+      const name = ANGLE_KEYS[i];
+      pose.angles[name] = lerp(resolveAngle(k0, name), resolveAngle(k1, name), u);
+    }
+
+    // IK Legs
+    const ikF0 = resolveIK(k0, 'ikF');
+    const ikF1 = resolveIK(k1, 'ikF');
+    pose.ikF.w = clamp(lerp(ikF0.w, ikF1.w, u), 0, 1);
+    pose.ikF.x = lerp(ikF0.x, ikF1.x, u);
+    pose.ikF.y = lerp(ikF0.y, ikF1.y, u);
+    pose.ikF.roll = clamp(lerp(ikF0.roll, ikF1.roll, u), -0.5, 1.0);
+
+    const ikB0 = resolveIK(k0, 'ikB');
+    const ikB1 = resolveIK(k1, 'ikB');
+    pose.ikB.w = clamp(lerp(ikB0.w, ikB1.w, u), 0, 1);
+    pose.ikB.x = lerp(ikB0.x, ikB1.x, u);
+    pose.ikB.y = lerp(ikB0.y, ikB1.y, u);
+    pose.ikB.roll = clamp(lerp(ikB0.roll, ikB1.roll, u), -0.5, 1.0);
+
+    // Hands & Expression (stepped at midpoint)
+    const srcHand = rawU < 0.5 ? k0 : k1;
+    pose.hands.F = (srcHand.hands && srcHand.hands.F) || (k0.hands && k0.hands.F) || 'fist';
+    pose.hands.B = (srcHand.hands && srcHand.hands.B) || (k0.hands && k0.hands.B) || 'fist';
+    pose.expr = srcHand.expr || k0.expr || 'calm';
+
+    return pose;
+  }
+
+  /**
+   * Collects events whose timestamp t falls inside (prevT, nextT] (loop-aware).
+   */
+  function collectEvents(clip, prevT, nextT, wrapped, onEvent) {
+    if (!clip || !clip.events || !clip.events.length || typeof onEvent !== 'function') return;
+    const evs = clip.events;
+    for (let i = 0; i < evs.length; i++) {
+      const ev = evs[i];
+      const hit = wrapped
+        ? ev.t > prevT || ev.t <= nextT
+        : ev.t > prevT && ev.t <= nextT;
+      if (hit) {
+        onEvent(ev, clip);
+      }
+    }
+  }
+
+  /**
+   * Lightweight playback state for any actor or sandbox.
+   */
+  function createPlayer(initialClipId) {
+    return {
+      clipId: initialClipId || null,
+      t: 0, // normalized [0, 1]
+      speed: 1.0,
+      paused: false,
+      loopOverride: null, // null = follow clip.loop
+      pose: Skel.createEmptyPose(),
+      lastEvent: null,
+      lastEventAge: 99
+    };
+  }
+
+  function setPlayerClip(player, clipId, resetTime) {
+    const clip = typeof clipId === 'string' ? getClip(clipId) : clipId;
+    if (!clip) return null;
+    player.clipId = clip.id;
+    if (resetTime !== false) {
+      player.t = 0;
+    }
+    sampleClip(clip, player.t, player.pose);
+    return clip;
+  }
+
+  function stepPlayer(player, dt, opts) {
+    const clip = getClip(player.clipId);
+    if (!clip) return null;
+
+    const onEvent = opts && opts.onEvent;
+    const overrides = opts && opts.overrides;
+    const shouldLoop = player.loopOverride != null ? player.loopOverride : clip.loop;
+    const safeDt = Math.max(0, Number(dt) || 0);
+    player.lastEventAge += safeDt;
+
+    if (!player.paused && safeDt > 0) {
+      const prevT = player.t;
+      const deltaNorm = (safeDt * (player.speed || 1)) / clip.duration;
+      let nextT = prevT + deltaNorm;
+      let wrapped = false;
+
+      if (nextT >= 1) {
+        if (shouldLoop) {
+          nextT = nextT % 1;
+          wrapped = true;
+        } else {
+          nextT = 1;
+        }
+      } else if (nextT < 0) {
+        nextT = 0;
+      }
+
+      player.t = nextT;
+      collectEvents(clip, prevT, nextT, wrapped, (ev, c) => {
+        player.lastEvent = ev;
+        player.lastEventAge = 0;
+        if (onEvent) onEvent(ev, c);
+      });
+    }
+
+    sampleClip(clip, player.t, player.pose);
+
+    if (overrides) {
+      applyOverrides(player.pose, overrides);
+    }
+
+    return player.pose;
+  }
+
+  function applyOverrides(pose, ov) {
+    if (!ov) return pose;
+    if (ov.hipY != null && Number.isFinite(ov.hipY)) pose.hip.y += ov.hipY;
+    if (ov.hipX != null && Number.isFinite(ov.hipX)) pose.hip.x += ov.hipX;
+    if (ov.hipRot != null && Number.isFinite(ov.hipRot)) pose.hip.rot += ov.hipRot;
+    if (ov.spineMid != null && Number.isFinite(ov.spineMid)) pose.angles.spineMid += ov.spineMid;
+    if (ov.ikFRoll != null && Number.isFinite(ov.ikFRoll)) pose.ikF.roll = clamp(ov.ikFRoll, -0.5, 1.0);
+    if (ov.ikBRoll != null && Number.isFinite(ov.ikBRoll)) pose.ikB.roll = clamp(ov.ikBRoll, -0.5, 1.0);
+    if (ov.ikFW != null && Number.isFinite(ov.ikFW)) pose.ikF.w = clamp(ov.ikFW, 0, 1);
+    if (ov.ikBW != null && Number.isFinite(ov.ikBW)) pose.ikB.w = clamp(ov.ikBW, 0, 1);
+    return pose;
+  }
+
+  function getPhaseAt(clip, tNorm) {
+    if (!clip || !clip.phases) return 'recovery';
+    if (tNorm < clip.phases.anticipationEnd) return 'anticipation';
+    if (tNorm <= clip.phases.activeEnd) return 'active';
+    return 'recovery';
+  }
+
+  /**
+   * RigAdapter — Single Source of Truth untuk seluruh logika tempur (Tahap 4).
+   * Kontrak 5 metode sesuai docs/SKELETON_V2_BLUEPRINT.md.
+   */
+  const RigAdapter = {
+    getAnchor(f, name) {
+      const sk = f && f.skel;
+      if (!sk) {
+        return { x: (f && f.x) || 0, y: (f && f.y) || 0 };
+      }
+      if (name === 'hip') return { x: sk.pelvis.x, y: sk.pelvis.y };
+      if (name === 'weaponTip') return { x: sk.weaponTipF.x, y: sk.weaponTipF.y };
+      const pt = sk[name];
+      if (pt && typeof pt.x === 'number' && typeof pt.y === 'number') {
+        return { x: pt.x, y: pt.y };
+      }
+      return { x: sk.center.x, y: sk.center.y };
+    },
+
+    getBounds(f) {
+      const bodyType = (f && f.bodyType) === 'female' ? 'female' : 'male';
+      const prop = Skel.getProportions(bodyType);
+      const scale = (f && f.scale != null) ? f.scale : prop.defaultScale;
+      const height = ((f && f.baseHeight) || Skel.BASE_HEIGHT) * scale;
+      const radius = Math.round(height * prop.bodyRadiusRatio);
+      const weap = (f && f.weapon) || '';
+      const weaponBonus =
+        weap === 'star_staff' || weap === 'spear' ? 0.31 :
+        weap === 'scythe' || weap === 'polearm' ? 0.28 :
+        weap ? 0.16 : 0;
+      const meleeReach = Math.round(height * (0.66 + weaponBonus));
+      return { radius, height, meleeReach };
+    },
+
+    getBeamOrigin(f, originType) {
+      const sk = f && f.skel;
+      const facing = (f && f.facing === -1) ? -1 : 1;
+      const defaultAngle = facing === 1 ? 0 : Math.PI;
+      if (!sk) {
+        return { x: (f && f.x) || 0, y: ((f && f.y) || 0) - 60, angle: defaultAngle };
+      }
+      if (originType === 'eyes') {
+        return { x: sk.eyes.x, y: sk.eyes.y, angle: sk.headAngle + (facing === 1 ? 0 : Math.PI) };
+      }
+      if (originType === 'hands' || originType === 'hand') {
+        const mx = (sk.handF.x + sk.handB.x) * 0.5;
+        const my = (sk.handF.y + sk.handB.y) * 0.5;
+        const ang = Math.atan2(sk.handF.y - sk.elbowF.y, sk.handF.x - sk.elbowF.x);
+        return { x: mx, y: my, angle: ang };
+      }
+      if (originType === 'weapon' && !(f && f.weaponThrown)) {
+        return { x: sk.weaponTipF.x, y: sk.weaponTipF.y, angle: sk.weaponAngleF };
+      }
+      return { x: sk.handF.x, y: sk.handF.y, angle: defaultAngle };
+    },
+
+    getSnapshotPose(f) {
+      if (!f || !f.skel) return null;
+      return Skel.snapshotSkeleton(f.skel);
+    },
+
+    stepPose(f, clipOrState, dt, opts) {
+      if (!f.animPlayer) {
+        f.animPlayer = createPlayer(typeof clipOrState === 'string' ? clipOrState : null);
+      }
+      if (!f.skel) {
+        f.skel = Skel.createSkeletonState();
+      }
+      if (typeof clipOrState === 'string' && f.animPlayer.clipId !== clipOrState) {
+        setPlayerClip(f.animPlayer, clipOrState, true);
+      } else if (clipOrState && clipOrState.id && f.animPlayer.clipId !== clipOrState.id) {
+        if (!_clips[clipOrState.id]) registerClip(clipOrState);
+        setPlayerClip(f.animPlayer, clipOrState.id, true);
+      }
+      const pose = stepPlayer(f.animPlayer, dt, opts);
+      Skel.computeSkeletonV2(f, pose || f.animPlayer.pose, f.skel);
+      return f.skel;
+    },
+
+    getClipMeta(clipId) {
+      const clip = getClip(clipId);
+      if (!clip) return null;
+      return {
+        id: clip.id,
+        label: clip.label,
+        duration: clip.duration,
+        loop: clip.loop,
+        phases: { ...clip.phases },
+        events: clip.events.map((e) => ({ ...e }))
+      };
+    }
+  };
+
+  AHO.AnimV2 = {
+    EASE,
+    ANGLE_KEYS,
+    registerClip,
+    getClip,
+    listClips,
+    sampleClip,
+    collectEvents,
+    createPlayer,
+    setPlayerClip,
+    stepPlayer,
+    applyOverrides,
+    getPhaseAt
+  };
+
+  AHO.RigAdapter = RigAdapter;
+})(window);

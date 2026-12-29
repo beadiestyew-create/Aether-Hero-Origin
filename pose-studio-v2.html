@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Aether Hero: Origin — Pose Studio V2</title>
+  <link rel="stylesheet" href="css/studio-v2.css">
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-badge"><span>Skeleton V2</span></div>
+        <div class="brand-title">Pose Studio V2</div>
+        <div class="brand-sub">Sandbox Rig · 2-Bone IK · Foot Roll · Spring</div>
+      </div>
+      <div class="topbar-meta">
+        <div class="pill" id="phasePill"><span>FASE: <strong id="phaseText">IDLE</strong></span></div>
+        <div class="pill"><span>SPEED: <strong id="speedBadge">1.0×</strong></span></div>
+        <div class="pill"><span>RIG: <strong id="rigBadge">MALE 1:6.0</strong></span></div>
+        <button type="button" class="btn-copy" id="btnCopyJson"><span>Salin JSON</span></button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="stage-col">
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="studioCanvas"></canvas>
+
+          <div class="hud-overlay">
+            <div class="hud-line" id="hudRig">RIG <b>male</b> · facing <b>+1</b> · h=<b>124×2.2</b></div>
+            <div class="hud-line" id="hudIK">IK F(w=<b>1.00</b> r=<b>0.00</b>) · B(w=<b>1.00</b> r=<b>0.18</b>)</div>
+          </div>
+
+          <div class="event-toast" id="eventToast"><span id="eventToastText">EVENT</span></div>
+
+          <div class="legend-strip">
+            <span><i class="legend-dot" style="background:#f5c442"></i>Spine (3 ruas)</span>
+            <span><i class="legend-dot" style="background:#f8fafc"></i>Sisi Depan (F)</span>
+            <span><i class="legend-dot" style="background:#64748b"></i>Sisi Belakang (B)</span>
+            <span><i class="legend-dot" style="background:#38bdf8"></i>IK Target F/B</span>
+            <span><i class="legend-dot" style="background:#34d399"></i>Anchor</span>
+            <span><i class="legend-dot" style="background:#fb7185"></i>Spring Hair/Cape</span>
+          </div>
+        </div>
+
+        <div class="timeline-bar">
+          <div class="timeline-top">
+            <div class="playback-group">
+              <button type="button" class="pb-btn primary" id="btnPlay"><span>Pause</span></button>
+              <button type="button" class="pb-btn active" id="btnLoop"><span>Loop: ON</span></button>
+              <div class="seg" id="speedSeg" style="margin-left:6px">
+                <button type="button" class="seg-btn" data-speed="0.25"><span>0.25×</span></button>
+                <button type="button" class="seg-btn" data-speed="0.5"><span>0.5×</span></button>
+                <button type="button" class="seg-btn active" data-speed="1"><span>1.0×</span></button>
+              </div>
+            </div>
+            <div class="time-readout">
+              <strong id="clipLabel">Idle Breath</strong> ·
+              t=<strong id="tNormText">0.00</strong> (<span id="tSecText">0.00s / 2.20s</span>)
+            </div>
+          </div>
+
+          <div class="scrubber-wrap">
+            <div class="phase-track" id="phaseTrack">
+              <div class="phase-seg ant" id="phaseAnt"></div>
+              <div class="phase-seg act" id="phaseAct"></div>
+              <div class="phase-seg rec" id="phaseRec"></div>
+            </div>
+            <div class="marker-layer" id="markerLayer"></div>
+            <input type="range" id="scrubber" min="0" max="1" step="0.001" value="0" aria-label="Timeline scrubber">
+          </div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <div class="panel-block">
+          <div class="panel-head">
+            <span class="panel-title">Proporsi Rig</span>
+          </div>
+          <div class="seg" id="rigSeg">
+            <button type="button" class="seg-btn active" data-rig="male"><span>Male (1:6.0)</span></button>
+            <button type="button" class="seg-btn" data-rig="female"><span>Female (1:5.8)</span></button>
+            <button type="button" class="seg-btn" data-rig="both"><span>Dual</span></button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="panel-head">
+            <span class="panel-title">Arah Hadap (Facing)</span>
+          </div>
+          <div class="seg" id="facingSeg">
+            <button type="button" class="seg-btn active" data-facing="1"><span>Kanan (+1)</span></button>
+            <button type="button" class="seg-btn" data-facing="-1"><span>Kiri (-1)</span></button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="panel-head">
+            <span class="panel-title">Klip Uji OriginClip</span>
+          </div>
+          <div class="seg grid-4" id="clipSeg">
+            <button type="button" class="seg-btn active" data-clip="idle_breath"><span>Idle</span></button>
+            <button type="button" class="seg-btn" data-clip="walk_loop"><span>Walk</span></button>
+            <button type="button" class="seg-btn" data-clip="crouch_test"><span>Crouch</span></button>
+            <button type="button" class="seg-btn" data-clip="kick_snap"><span>Kick</span></button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="panel-head">
+            <span class="panel-title">Layer Debug</span>
+          </div>
+          <div class="seg grid-2" id="debugSeg">
+            <button type="button" class="seg-btn toggle-on" data-layer="grid"><span>Grid 6-Head</span></button>
+            <button type="button" class="seg-btn toggle-on" data-layer="ik"><span>IK Target</span></button>
+            <button type="button" class="seg-btn toggle-on" data-layer="anchors"><span>Anchors</span></button>
+            <button type="button" class="seg-btn toggle-on" data-layer="spring"><span>Spring Hair/Cape</span></button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="panel-head">
+            <span class="panel-title">Override / Inspect</span>
+            <button type="button" class="btn-mini" id="btnResetOv">Reset</button>
+          </div>
+          <div class="slider-list">
+            <div class="slider-row">
+              <label for="ovHipY">hipOffY</label>
+              <input type="range" id="ovHipY" min="-0.15" max="0.22" step="0.005" value="0">
+              <span class="slider-val" id="valHipY">0.00</span>
+            </div>
+            <div class="slider-row">
+              <label for="ovSpineMid">spineMid</label>
+              <input type="range" id="ovSpineMid" min="-0.6" max="0.6" step="0.01" value="0">
+              <span class="slider-val" id="valSpineMid">0.00</span>
+            </div>
+            <div class="slider-row">
+              <label for="ovIkFRoll">ikF.roll</label>
+              <input type="range" id="ovIkFRoll" min="-0.5" max="1" step="0.02" value="0">
+              <span class="slider-val" id="valIkFRoll">AUTO</span>
+            </div>
+            <div class="slider-row">
+              <label for="ovIkBRoll">ikB.roll</label>
+              <input type="range" id="ovIkBRoll" min="-0.5" max="1" step="0.02" value="0">
+              <span class="slider-val" id="valIkBRoll">AUTO</span>
+            </div>
+            <div class="slider-row">
+              <label for="ovIkFW">ikF.w</label>
+              <input type="range" id="ovIkFW" min="0" max="1" step="0.02" value="1">
+              <span class="slider-val" id="valIkFW">AUTO</span>
+            </div>
+          </div>
+          <div class="override-note">
+            Slider <code>roll</code> &amp; <code>ikF.w</code> otomatis mengambil alih nilai klip saat digeser. Tekan <b>Reset</b> untuk kembali ke klip murni.
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="js/skeleton-v2.js"></script>
+  <script src="js/anim-v2.js"></script>
+  <script src="js/sample-clips-v2.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const Skel = window.AHO.SkeletonV2;
+      const Anim = window.AHO.AnimV2;
+      const Rig = window.AHO.RigAdapter;
+
+      const canvas = document.getElementById('studioCanvas');
+      const ctx = canvas.getContext('2d');
+      const canvasWrap = document.getElementById('canvasWrap');
+
+      // DOM refs
+      const phasePill = document.getElementById('phasePill');
+      const phaseText = document.getElementById('phaseText');
+      const speedBadge = document.getElementById('speedBadge');
+      const rigBadge = document.getElementById('rigBadge');
+      const hudRig = document.getElementById('hudRig');
+      const hudIK = document.getElementById('hudIK');
+      const eventToast = document.getElementById('eventToast');
+      const eventToastText = document.getElementById('eventToastText');
+      const clipLabel = document.getElementById('clipLabel');
+      const tNormText = document.getElementById('tNormText');
+      const tSecText = document.getElementById('tSecText');
+      const scrubber = document.getElementById('scrubber');
+      const phaseAnt = document.getElementById('phaseAnt');
+      const phaseAct = document.getElementById('phaseAct');
+      const phaseRec = document.getElementById('phaseRec');
+      const markerLayer = document.getElementById('markerLayer');
+      const btnPlay = document.getElementById('btnPlay');
+      const btnLoop = document.getElementById('btnLoop');
+      const btnCopyJson = document.getElementById('btnCopyJson');
+      const btnResetOv = document.getElementById('btnResetOv');
+
+      const ovInputs = {
+        hipY: document.getElementById('ovHipY'),
+        spineMid: document.getElementById('ovSpineMid'),
+        ikFRoll: document.getElementById('ovIkFRoll'),
+        ikBRoll: document.getElementById('ovIkBRoll'),
+        ikFW: document.getElementById('ovIkFW')
+      };
+      const ovVals = {
+        hipY: document.getElementById('valHipY'),
+        spineMid: document.getElementById('valSpineMid'),
+        ikFRoll: document.getElementById('valIkFRoll'),
+        ikBRoll: document.getElementById('valIkBRoll'),
+        ikFW: document.getElementById('valIkFW')
+      };
+
+      // State
+      const state = {
+        rigMode: 'male', // 'male' | 'female' | 'both'
+        facing: 1,
+        clipId: 'idle_breath',
+        layers: {
+          grid: true,
+          ik: true,
+          anchors: true,
+          spring: true
+        },
+        ovActive: {
+          hipY: false,
+          spineMid: false,
+          ikFRoll: false,
+          ikBRoll: false,
+          ikFW: false
+        },
+        ovValues: {
+          hipY: 0,
+          spineMid: 0,
+          ikFRoll: 0,
+          ikBRoll: 0,
+          ikFW: 1
+        },
+        viewW: 900,
+        viewH: 540,
+        floorY: 460,
+        unitScale: 2.8,
+        lastToastText: '',
+        toastTimer: 0
+      };
+
+      const player = Anim.createPlayer(state.clipId);
+      player.loopOverride = true;
+
+      // Two reusable actors (for single or dual comparison)
+      function makeActor(bodyType) {
+        const prop = Skel.getProportions(bodyType);
+        return {
+          bodyType,
+          x: 0,
+          y: 0,
+          facing: state.facing,
+          scale: prop.defaultScale,
+          baseHeight: Skel.BASE_HEIGHT,
+          weaponLen: 0.42,
+          skel: Skel.createSkeletonState(),
+          hair: Skel.createSpringChain(prop.hairNodes, 20, { damping: 0.89, gravity: 760, windX: -120 }),
+          cape: Skel.createSpringChain(prop.capeNodes, 26, { damping: 0.90, gravity: 720, windX: -200 })
+        };
+      }
+
+      const actors = {
+        male: makeActor('male'),
+        female: makeActor('female')
+      };
+
+      function getActiveOverrides() {
+        const ov = {};
+        let hasAny = false;
+        if (state.ovActive.hipY) { ov.hipY = state.ovValues.hipY; hasAny = true; }
+        if (state.ovActive.spineMid) { ov.spineMid = state.ovValues.spineMid; hasAny = true; }
+        if (state.ovActive.ikFRoll) { ov.ikFRoll = state.ovValues.ikFRoll; hasAny = true; }
+        if (state.ovActive.ikBRoll) { ov.ikBRoll = state.ovValues.ikBRoll; hasAny = true; }
+        if (state.ovActive.ikFW) { ov.ikFW = state.ovValues.ikFW; hasAny = true; }
+        return hasAny ? ov : null;
+      }
+
+      function syncTimelineMeta() {
+        const clip = Anim.getClip(state.clipId);
+        if (!clip) return;
+        clipLabel.textContent = clip.label;
+        const aEnd = (clip.phases.anticipationEnd || 0) * 100;
+        const actEnd = (clip.phases.activeEnd || 0) * 100;
+
+        phaseAnt.style.left = '0%';
+        phaseAnt.style.width = `${aEnd}%`;
+        phaseAct.style.left = `${aEnd}%`;
+        phaseAct.style.width = `${Math.max(0, actEnd - aEnd)}%`;
+        phaseRec.style.left = `${actEnd}%`;
+        phaseRec.style.width = `${Math.max(0, 100 - actEnd)}%`;
+
+        markerLayer.innerHTML = '';
+        for (let i = 0; i < clip.keys.length; i++) {
+          const tick = document.createElement('div');
+          tick.className = 'key-tick';
+          tick.style.left = `${clip.keys[i].t * 100}%`;
+          markerLayer.appendChild(tick);
+        }
+        for (let i = 0; i < clip.events.length; i++) {
+          const ev = clip.events[i];
+          const pin = document.createElement('div');
+          pin.className = `ev-pin ${ev.type}`;
+          pin.style.left = `${ev.t * 100}%`;
+          pin.title = `${ev.type} @ ${ev.t.toFixed(2)}`;
+          markerLayer.appendChild(pin);
+        }
+      }
+
+      function showToast(ev) {
+        const label = ev.data && ev.data.name ? `${ev.type}: ${ev.data.name}` : ev.type;
+        state.lastToastText = label;
+        state.toastTimer = 0.72;
+        eventToastText.textContent = label.toUpperCase();
+        eventToast.className = `event-toast visible type-${ev.type}`;
+      }
+
+      function resizeCanvas() {
+        const rect = canvasWrap.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.viewW = Math.max(300, Math.round(rect.width));
+        state.viewH = Math.max(200, Math.round(rect.height));
+        canvas.width = Math.round(state.viewW * dpr);
+        canvas.height = Math.round(state.viewH * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        state.floorY = Math.round(state.viewH * 0.84);
+        const availH = state.viewH * 0.68;
+        state.unitScale = Math.max(1.3, availH / Skel.BASE_HEIGHT);
+
+        // Update spring segment lengths to match scale
+        const pxHeightM = Skel.BASE_HEIGHT * state.unitScale * actors.male.scale;
+        const pxHeightF = Skel.BASE_HEIGHT * state.unitScale * actors.female.scale;
+        actors.male.hair.segLen = pxHeightM * Skel.PROPORTIONS.male.hairChainLen;
+        actors.male.cape.segLen = pxHeightM * Skel.PROPORTIONS.male.capeChainLen;
+        actors.female.hair.segLen = pxHeightF * Skel.PROPORTIONS.female.hairChainLen;
+        actors.female.cape.segLen = pxHeightF * Skel.PROPORTIONS.female.capeChainLen;
+      }
+
+      function resetSprings() {
+        ['male', 'female'].forEach((k) => {
+          actors[k].hair.initialized = false;
+          actors[k].cape.initialized = false;
+        });
+      }
+
+      // Drawing helpers (strictly 0 shadowBlur, balanced save/restore)
+      function drawLine(x1, y1, x2, y2, color, width, dash) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        if (dash) ctx.setLineDash(dash);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawCircle(x, y, r, fill, stroke, strokeW) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = strokeW || 1.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawDiamond(x, y, r, stroke, fill, lineW) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(x, y - r);
+        ctx.lineTo(x + r, y);
+        ctx.lineTo(x, y + r);
+        ctx.lineTo(x - r, y);
+        ctx.closePath();
+        if (fill) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        if (stroke) {
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = lineW || 1.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawGridAndGuides(floorY, viewW, viewH) {
+        const step = 32;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 179, 232, 0.06)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= viewW; x += step) {
+          ctx.moveTo(x + 0.5, 0);
+          ctx.lineTo(x + 0.5, viewH);
+        }
+        for (let y = floorY % step; y <= viewH; y += step) {
+          ctx.moveTo(0, y + 0.5);
+          ctx.lineTo(viewW, y + 0.5);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Floor surface
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 18, 36, 0.72)';
+        ctx.fillRect(0, floorY, viewW, viewH - floorY);
+        ctx.strokeStyle = 'rgba(245, 196, 66, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, floorY + 0.5);
+        ctx.lineTo(viewW, floorY + 0.5);
+        ctx.stroke();
+        ctx.restore();
+
+        // 6-head proportion guide lines
+        if (state.layers.grid) {
+          const refActor = state.rigMode === 'female' ? actors.female : actors.male;
+          const prop = Skel.getProportions(refActor.bodyType);
+          const worldH = refActor.baseHeight * refActor.scale;
+          const headDiam = prop.headR * 2 * worldH;
+
+          ctx.save();
+          ctx.font = '10px ui-monospace, Menlo, monospace';
+          ctx.textBaseline = 'bottom';
+          for (let i = 1; i <= 6; i++) {
+            const y = floorY - headDiam * i;
+            if (y < 14) continue;
+            ctx.strokeStyle = i === 6 ? 'rgba(245, 196, 66, 0.34)' : 'rgba(56, 189, 248, 0.14)';
+            ctx.lineWidth = i === 6 ? 1.2 : 1;
+            ctx.setLineDash(i === 6 ? [6, 4] : [3, 5]);
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(viewW, y);
+            ctx.stroke();
+
+            ctx.fillStyle = i === 6 ? 'rgba(245, 196, 66, 0.82)' : 'rgba(148, 179, 232, 0.48)';
+            ctx.textAlign = 'right';
+            ctx.fillText(`${i}H`, viewW - 10, y - 2);
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawSpringChain(chain, strokeColor, nodeColor, width) {
+        if (!chain || !chain.initialized || chain.nodes.length < 2) return;
+        const nodes = chain.nodes;
+        ctx.save();
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(nodes[0].x, nodes[0].y);
+        for (let i = 1; i < nodes.length; i++) {
+          ctx.lineTo(nodes[i].x, nodes[i].y);
+        }
+        ctx.stroke();
+        for (let i = 1; i < nodes.length; i++) {
+          ctx.fillStyle = nodeColor;
+          ctx.beginPath();
+          ctx.arc(nodes[i].x, nodes[i].y, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawSkeletonDebug(actor, labelText) {
+        const s = actor.skel;
+        const floorY = actor.y;
+
+        // Ground contact shadow ellipse (no shadowBlur!)
+        ctx.save();
+        ctx.fillStyle = 'rgba(2, 6, 16, 0.55)';
+        ctx.beginPath();
+        ctx.ellipse(s.pelvis.x, floorY + 2, s.worldHeight * 0.19, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Center plumb line
+        if (state.layers.grid) {
+          drawLine(s.root.x, floorY, s.root.x, floorY - s.worldHeight * 1.03, 'rgba(245, 196, 66, 0.16)', 1, [4, 4]);
+        }
+
+        // Secondary spring physics (drawn behind skeleton)
+        if (state.layers.spring) {
+          drawSpringChain(actor.cape, 'rgba(251, 113, 133, 0.72)', '#fb7185', 3.5);
+          drawSpringChain(actor.hair, 'rgba(244, 114, 182, 0.82)', '#f9a8d4', 3.0);
+        }
+
+        // Back limbs (B) — dimmer slate
+        const backBone = '#64748b';
+        const backJoint = '#94a3b8';
+        drawLine(s.hipB.x, s.hipB.y, s.kneeB.x, s.kneeB.y, backBone, 5.5);
+        drawLine(s.kneeB.x, s.kneeB.y, s.ankleB.x, s.ankleB.y, backBone, 4.5);
+        drawLine(s.ankleB.x, s.ankleB.y, s.ballB.x, s.ballB.y, backBone, 3.8);
+        drawLine(s.ballB.x, s.ballB.y, s.toeB.x, s.toeB.y, backBone, 3.0);
+
+        drawLine(s.neck.x, s.neck.y, s.clavicleB.x, s.clavicleB.y, backBone, 2.5);
+        drawLine(s.clavicleB.x, s.clavicleB.y, s.shoulderB.x, s.shoulderB.y, backBone, 3.5);
+        drawLine(s.shoulderB.x, s.shoulderB.y, s.elbowB.x, s.elbowB.y, backBone, 4.5);
+        drawLine(s.elbowB.x, s.elbowB.y, s.wristB.x, s.wristB.y, backBone, 3.8);
+        drawLine(s.wristB.x, s.wristB.y, s.handB.x, s.handB.y, backBone, 3.2);
+
+        [s.hipB, s.kneeB, s.ankleB, s.ballB, s.shoulderB, s.elbowB, s.wristB, s.handB].forEach((p) => {
+          drawCircle(p.x, p.y, 3.2, '#0b1428', backJoint, 1.4);
+        });
+
+        // Spine (3 segments: pelvis -> waist -> chest -> neck) — signature gold
+        drawLine(s.pelvis.x, s.pelvis.y, s.hipF.x, s.hipF.y, '#94a3b8', 2.4);
+        drawLine(s.pelvis.x, s.pelvis.y, s.hipB.x, s.hipB.y, '#64748b', 2.4);
+        drawLine(s.pelvis.x, s.pelvis.y, s.waist.x, s.waist.y, '#f5c442', 6.5);
+        drawLine(s.waist.x, s.waist.y, s.chest.x, s.chest.y, '#ffd86b', 7.0);
+        drawLine(s.chest.x, s.chest.y, s.neck.x, s.neck.y, '#ffe9a8', 5.5);
+
+        // Neck -> Head
+        drawLine(s.neck.x, s.neck.y, s.head.x, s.head.y, '#e2e8f0', 4.5);
+
+        // Head circle + facing gaze line
+        drawCircle(s.head.x, s.head.y, s.headR, 'rgba(15, 29, 56, 0.90)', '#f8fafc', 2.4);
+        const gazeDirX = Math.cos(s.headAngle) * s.facing;
+        const gazeDirY = Math.sin(s.headAngle) * s.facing;
+        drawLine(
+          s.head.x,
+          s.head.y,
+          s.head.x + gazeDirX * s.headR * 1.32,
+          s.head.y + gazeDirY * s.headR * 1.32,
+          '#f5c442',
+          2.0
+        );
+
+        // Front limbs (F) — bright crisp white/ice
+        const frontBone = '#f1f5f9';
+        drawLine(s.hipF.x, s.hipF.y, s.kneeF.x, s.kneeF.y, frontBone, 6.2);
+        drawLine(s.kneeF.x, s.kneeF.y, s.ankleF.x, s.ankleF.y, frontBone, 5.0);
+        drawLine(s.ankleF.x, s.ankleF.y, s.ballF.x, s.ballF.y, frontBone, 4.2);
+        drawLine(s.ballF.x, s.ballF.y, s.toeF.x, s.toeF.y, '#fde047', 3.4);
+
+        drawLine(s.neck.x, s.neck.y, s.clavicleF.x, s.clavicleF.y, '#cbd5e1', 3.0);
+        drawLine(s.clavicleF.x, s.clavicleF.y, s.shoulderF.x, s.shoulderF.y, '#cbd5e1', 4.0);
+        drawLine(s.shoulderF.x, s.shoulderF.y, s.elbowF.x, s.elbowF.y, frontBone, 5.0);
+        drawLine(s.elbowF.x, s.elbowF.y, s.wristF.x, s.wristF.y, frontBone, 4.2);
+        drawLine(s.wristF.x, s.wristF.y, s.handF.x, s.handF.y, '#fde047', 3.5);
+
+        // Spine joints
+        [s.pelvis, s.waist, s.chest, s.neck].forEach((p, idx) => {
+          drawCircle(p.x, p.y, idx === 0 ? 5.2 : 4.2, '#081020', '#f5c442', 2.0);
+        });
+
+        // Front joints
+        [s.hipF, s.kneeF, s.ankleF, s.ballF, s.shoulderF, s.elbowF, s.wristF, s.handF].forEach((p) => {
+          drawCircle(p.x, p.y, 3.8, '#081020', '#f8fafc', 1.8);
+        });
+        drawCircle(s.toeF.x, s.toeF.y, 2.8, '#fde047', '#081020', 1.2);
+
+        // IK Targets & Foot Roll visualization
+        if (state.layers.ik) {
+          ['B', 'F'].forEach((side) => {
+            const dbg = s.ikDebug[side];
+            const col = side === 'F' ? '#38bdf8' : 'rgba(56, 189, 248, 0.52)';
+            if (dbg.w > 0.02) {
+              drawDiamond(dbg.target.x, dbg.target.y, 7.5, col, 'rgba(56, 189, 248, 0.16)', 1.8);
+              drawCircle(dbg.ball.x, dbg.ball.y, 4.0, null, col, 1.4);
+              // Tiny vertical crosshair at ball floor clamp
+              drawLine(dbg.ball.x - 8, dbg.ball.y, dbg.ball.x + 8, dbg.ball.y, col, 1.1);
+            }
+          });
+        }
+
+        // Virtual Anchors
+        if (state.layers.anchors) {
+          // Weapon line preview from grip to tip
+          drawLine(s.weaponGripF.x, s.weaponGripF.y, s.weaponTipF.x, s.weaponTipF.y, 'rgba(52, 211, 153, 0.48)', 2.0, [5, 4]);
+          drawDiamond(s.center.x, s.center.y, 5.5, '#34d399', 'rgba(52, 211, 153, 0.25)', 1.6);
+          drawCircle(s.eyes.x, s.eyes.y, 3.2, '#f5c442', '#081020', 1.0);
+          drawCircle(s.weaponGripF.x, s.weaponGripF.y, 3.4, '#34d399', '#081020', 1.0);
+          drawDiamond(s.weaponTipF.x, s.weaponTipF.y, 4.5, '#34d399', null, 1.4);
+          drawCircle(s.shieldPos.x, s.shieldPos.y, 4.2, null, 'rgba(52, 211, 153, 0.72)', 1.3);
+
+          // Tiny anchor labels (single rig mode only to keep dual mode uncluttered)
+          if (state.rigMode !== 'both') {
+            ctx.save();
+            ctx.font = '10px ui-monospace, Menlo, monospace';
+            ctx.fillStyle = '#34d399';
+            ctx.fillText('center', s.center.x + 8, s.center.y + 3);
+            ctx.fillText('weaponTip', s.weaponTipF.x + 7, s.weaponTipF.y + 3);
+            ctx.fillStyle = '#f5c442';
+            ctx.fillText('eyes', s.eyes.x + 7, s.eyes.y - 4);
+            ctx.restore();
+          }
+        }
+
+        // Caption below foot
+        if (labelText) {
+          ctx.save();
+          ctx.font = '700 11px ui-monospace, Menlo, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#f5c442';
+          ctx.fillText(labelText, s.root.x, floorY + 22);
+          ctx.fillStyle = '#8ea1c4';
+          ctx.font = '10px ui-monospace, Menlo, monospace';
+          ctx.fillText(
+            `scale=${actor.scale.toFixed(2)} · bounds r=${Rig.getBounds(actor).radius} h=${Math.round(Rig.getBounds(actor).height)}`,
+            s.root.x,
+            floorY + 36
+          );
+          ctx.restore();
+        }
+      }
+
+      let lastTime = performance.now();
+      let isScrubbing = false;
+
+      function updateAndRender(now) {
+        const rawDt = Math.min(0.05, Math.max(0, (now - lastTime) / 1000));
+        lastTime = now;
+
+        const overrides = getActiveOverrides();
+        const prevPaused = player.paused;
+        if (isScrubbing) player.paused = true;
+
+        const pose = Anim.stepPlayer(player, rawDt, {
+          overrides,
+          onEvent: (ev) => showToast(ev)
+        });
+
+        if (isScrubbing) player.paused = prevPaused;
+
+        // Compute skeletons
+        const cx = state.viewW * 0.5;
+        const floorY = state.floorY;
+        const drawList = [];
+
+        if (state.rigMode === 'both') {
+          const offset = Math.min(185, state.viewW * 0.22);
+          actors.male.x = cx - offset;
+          actors.male.y = floorY;
+          actors.male.facing = state.facing;
+          actors.male.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
+          Skel.computeSkeletonV2(actors.male, pose, actors.male.skel);
+          drawList.push({ actor: actors.male, label: 'MALE (1:6.0) · ANDRE' });
+
+          actors.female.x = cx + offset;
+          actors.female.y = floorY;
+          actors.female.facing = state.facing;
+          actors.female.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
+          Skel.computeSkeletonV2(actors.female, pose, actors.female.skel);
+          drawList.push({ actor: actors.female, label: 'FEMALE (1:5.8) · YAYA' });
+        } else {
+          const target = actors[state.rigMode];
+          target.x = cx;
+          target.y = floorY;
+          target.facing = state.facing;
+          target.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
+          Skel.computeSkeletonV2(target, pose, target.skel);
+          drawList.push({
+            actor: target,
+            label: state.rigMode === 'female' ? 'FEMALE (1:5.8) · YAYA' : 'MALE (1:6.0) · ANDRE'
+          });
+        }
+
+        // Step secondary springs
+        const springDt = player.paused ? 0 : rawDt * (player.speed || 1);
+        for (let i = 0; i < drawList.length; i++) {
+          const act = drawList[i].actor;
+          const s = act.skel;
+          const backSign = -act.facing;
+          const hairAnchorX = s.head.x + backSign * s.headR * 0.72;
+          const hairAnchorY = s.head.y - s.headR * 0.2;
+          const capeAnchorX = s.neck.x + backSign * 5;
+          const capeAnchorY = s.neck.y + 4;
+          const breeze = Math.sin(now * 0.0024 + i) * 90;
+          Skel.stepSpringChain(act.hair, hairAnchorX, hairAnchorY, springDt, {
+            facing: act.facing,
+            windX: backSign * 160 + breeze * 0.6,
+            floorY: floorY - 2
+          });
+          Skel.stepSpringChain(act.cape, capeAnchorX, capeAnchorY, springDt, {
+            facing: act.facing,
+            windX: backSign * 260 + breeze,
+            floorY: floorY - 2
+          });
+        }
+
+        // Render
+        ctx.clearRect(0, 0, state.viewW, state.viewH);
+        drawGridAndGuides(floorY, state.viewW, state.viewH);
+        for (let i = 0; i < drawList.length; i++) {
+          drawSkeletonDebug(drawList[i].actor, drawList[i].label);
+        }
+
+        // Update UI readouts
+        const clip = Anim.getClip(state.clipId);
+        if (clip) {
+          const phase = Anim.getPhaseAt(clip, player.t);
+          phaseText.textContent = phase.toUpperCase();
+          phasePill.className = `pill phase-${phase}`;
+          tNormText.textContent = player.t.toFixed(2);
+          tSecText.textContent = `${(player.t * clip.duration).toFixed(2)}s / ${clip.duration.toFixed(2)}s`;
+          if (!isScrubbing) {
+            scrubber.value = String(player.t);
+          }
+        }
+
+        const primary = drawList[0].actor;
+        hudRig.innerHTML =
+          `RIG <b>${state.rigMode === 'both' ? 'dual' : primary.bodyType}</b> · facing <b>${state.facing === 1 ? '+1' : '-1'}</b> · expr <b>${primary.skel.expr}</b>`;
+        hudIK.innerHTML =
+          `IK F(w=<b>${pose.ikF.w.toFixed(2)}</b> r=<b>${pose.ikF.roll.toFixed(2)}</b>) · B(w=<b>${pose.ikB.w.toFixed(2)}</b> r=<b>${pose.ikB.roll.toFixed(2)}</b>)`;
+
+        if (state.toastTimer > 0) {
+          state.toastTimer -= rawDt;
+          if (state.toastTimer <= 0) {
+            eventToast.classList.remove('visible');
+          }
+        }
+
+        requestAnimationFrame(updateAndRender);
+      }
+
+      // Wire controls
+      function bindSegmented(containerId, dataAttr, onSelect) {
+        const container = document.getElementById(containerId);
+        container.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-' + dataAttr + ']');
+          if (!btn) return;
+          const val = btn.getAttribute('data-' + dataAttr);
+          container.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          onSelect(val, btn);
+        });
+      }
+
+      bindSegmented('rigSeg', 'rig', (val) => {
+        state.rigMode = val;
+        rigBadge.textContent =
+          val === 'male' ? 'MALE 1:6.0' : val === 'female' ? 'FEMALE 1:5.8' : 'DUAL COMPARE';
+        resetSprings();
+      });
+
+      bindSegmented('facingSeg', 'facing', (val) => {
+        state.facing = Number(val) === -1 ? -1 : 1;
+        resetSprings();
+      });
+
+      bindSegmented('clipSeg', 'clip', (val) => {
+        state.clipId = val;
+        Anim.setPlayerClip(player, val, true);
+        syncTimelineMeta();
+      });
+
+      bindSegmented('speedSeg', 'speed', (val) => {
+        player.speed = Number(val) || 1;
+        speedBadge.textContent = `${player.speed}×`.replace('1×', '1.0×');
+      });
+
+      // Debug toggles
+      document.getElementById('debugSeg').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-layer]');
+        if (!btn) return;
+        const key = btn.getAttribute('data-layer');
+        state.layers[key] = !state.layers[key];
+        btn.classList.toggle('toggle-on', state.layers[key]);
+      });
+
+      // Play / Pause / Loop
+      btnPlay.addEventListener('click', () => {
+        player.paused = !player.paused;
+        btnPlay.querySelector('span').textContent = player.paused ? 'Play' : 'Pause';
+      });
+
+      btnLoop.addEventListener('click', () => {
+        player.loopOverride = !player.loopOverride;
+        btnLoop.classList.toggle('active', player.loopOverride);
+        btnLoop.querySelector('span').textContent = player.loopOverride ? 'Loop: ON' : 'Loop: OFF';
+      });
+
+      // Scrubber
+      scrubber.addEventListener('pointerdown', () => { isScrubbing = true; });
+      window.addEventListener('pointerup', () => { isScrubbing = false; });
+      scrubber.addEventListener('input', () => {
+        const clip = Anim.getClip(state.clipId);
+        const prevT = player.t;
+        const nextT = Number(scrubber.value) || 0;
+        player.t = nextT;
+        if (clip && nextT > prevT) {
+          Anim.collectEvents(clip, prevT, nextT, false, (ev) => showToast(ev));
+        }
+      });
+
+      // Override sliders
+      function bindSlider(key, isAutoReset) {
+        ovInputs[key].addEventListener('input', () => {
+          const val = Number(ovInputs[key].value);
+          state.ovActive[key] = true;
+          state.ovValues[key] = val;
+          ovVals[key].textContent = val.toFixed(2);
+        });
+        if (!isAutoReset) {
+          ovVals[key].textContent = '0.00';
+        }
+      }
+      bindSlider('hipY', false);
+      bindSlider('spineMid', false);
+      bindSlider('ikFRoll', true);
+      bindSlider('ikBRoll', true);
+      bindSlider('ikFW', true);
+
+      btnResetOv.addEventListener('click', () => {
+        Object.keys(state.ovActive).forEach((k) => { state.ovActive[k] = false; });
+        ovInputs.hipY.value = '0'; ovVals.hipY.textContent = '0.00';
+        ovInputs.spineMid.value = '0'; ovVals.spineMid.textContent = '0.00';
+        ovInputs.ikFRoll.value = '0'; ovVals.ikFRoll.textContent = 'AUTO';
+        ovInputs.ikBRoll.value = '0'; ovVals.ikBRoll.textContent = 'AUTO';
+        ovInputs.ikFW.value = '1'; ovVals.ikFW.textContent = 'AUTO';
+      });
+
+      // Copy JSON
+      btnCopyJson.addEventListener('click', async () => {
+        const clip = Anim.getClip(state.clipId);
+        const text = JSON.stringify(clip, null, 2);
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch (err) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        btnCopyJson.classList.add('copied');
+        btnCopyJson.querySelector('span').textContent = 'Tersalin!';
+        setTimeout(() => {
+          btnCopyJson.classList.remove('copied');
+          btnCopyJson.querySelector('span').textContent = 'Salin JSON';
+        }, 1200);
+      });
+
+      // Expose lightweight debug hook for Playwright verification
+      window.__POSE_STUDIO__ = {
+        setState(opts) {
+          if (opts.rigMode) {
+            state.rigMode = opts.rigMode;
+            document.querySelectorAll('#rigSeg .seg-btn').forEach((b) => {
+              b.classList.toggle('active', b.getAttribute('data-rig') === opts.rigMode);
+            });
+            rigBadge.textContent =
+              opts.rigMode === 'male' ? 'MALE 1:6.0' : opts.rigMode === 'female' ? 'FEMALE 1:5.8' : 'DUAL COMPARE';
+          }
+          if (opts.facing != null) {
+            state.facing = opts.facing === -1 ? -1 : 1;
+            document.querySelectorAll('#facingSeg .seg-btn').forEach((b) => {
+              b.classList.toggle('active', Number(b.getAttribute('data-facing')) === state.facing);
+            });
+          }
+          if (opts.clipId) {
+            state.clipId = opts.clipId;
+            Anim.setPlayerClip(player, opts.clipId, true);
+            document.querySelectorAll('#clipSeg .seg-btn').forEach((b) => {
+              b.classList.toggle('active', b.getAttribute('data-clip') === opts.clipId);
+            });
+            syncTimelineMeta();
+          }
+          if (opts.speed != null) {
+            player.speed = Number(opts.speed);
+            speedBadge.textContent = `${player.speed}×`.replace('1×', '1.0×');
+            document.querySelectorAll('#speedSeg .seg-btn').forEach((b) => {
+              b.classList.toggle('active', Number(b.getAttribute('data-speed')) === player.speed);
+            });
+          }
+          if (opts.paused != null) {
+            player.paused = Boolean(opts.paused);
+            btnPlay.querySelector('span').textContent = player.paused ? 'Play' : 'Pause';
+          }
+          if (opts.t != null) {
+            player.t = Number(opts.t);
+            scrubber.value = String(player.t);
+          }
+          resetSprings();
+        },
+        getMetrics() {
+          const a = actors[state.rigMode === 'female' ? 'female' : 'male'];
+          return {
+            rigMode: state.rigMode,
+            facing: state.facing,
+            clipId: state.clipId,
+            t: player.t,
+            speed: player.speed,
+            floorY: state.floorY,
+            ballFY: a.skel.ballF.y,
+            ballBY: a.skel.ballB.y,
+            kneeFX: a.skel.kneeF.x,
+            ankleFX: a.skel.ankleF.x,
+            hipFX: a.skel.hipF.x,
+            kneeBX: a.skel.kneeB.x,
+            ankleBX: a.skel.ankleB.x,
+            hipBX: a.skel.hipB.x,
+            ikDebug: a.skel.ikDebug,
+            bounds: Rig.getBounds(a),
+            beamOrigin: Rig.getBeamOrigin(a, 'weapon'),
+            anchorCenter: Rig.getAnchor(a, 'center')
+          };
+        }
+      };
+
+      // Init
+      window.addEventListener('resize', resizeCanvas);
+      if (window.ResizeObserver) {
+        new ResizeObserver(resizeCanvas).observe(canvasWrap);
+      }
+      resizeCanvas();
+      syncTimelineMeta();
+      requestAnimationFrame(updateAndRender);
+    })();
+  </script>
+</body>
+</html>
