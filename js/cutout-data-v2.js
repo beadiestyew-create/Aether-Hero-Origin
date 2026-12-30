@@ -145,7 +145,7 @@
           knee: 10.6,
           color: '#27232f'
         }),
-        capeSlicePx: 18,
+        capeSlicePx: 7,
         capeMaxDrop: 707,
         farBrightness: 0.82,
         shoulderSocket: Object.freeze({
@@ -188,7 +188,7 @@
           foot: Object.freeze([0.31, 0.372])
         }),
         offset: Object.freeze({
-          neck: Object.freeze([0, 6]),
+          neck: Object.freeze([-2, 12]),
           torso: Object.freeze([0, 0]),
           skirt: Object.freeze([0, 3]),
           wing: Object.freeze([-20, -81]),
@@ -204,7 +204,7 @@
         farBrightness: 0.82,
         shoulderSocket: Object.freeze({
           near: Object.freeze([-23, -74.5]),
-          far: Object.freeze([16, -74])
+          far: Object.freeze([6, -71])
         }),
         notes: 'foot shifted x by -82 from original Wing_Skeleton.html (642->560, pivot 706->624); exclude.wing masked out cleanly. No ctx.clip needed.'
       })

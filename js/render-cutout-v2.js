@@ -414,11 +414,11 @@
     return target;
   }
 
-  function drawTwoPointLimb(ctx, img, box, widthScaleBase, ax, ay, bx, by, rigScale) {
+  function drawTwoPointLimb(ctx, img, box, widthScaleBase, ax, ay, bx, by, rigScale, trimBottomPx) {
     const sx = box[0];
     const sy = box[1];
     const sw = box[2];
-    const sh = box[3];
+    const sh = trimBottomPx > 0 ? Math.max(4, box[3] - trimBottomPx) : box[3];
     const px = box[4];
     const py = box[5];
     const ex = box[6];
@@ -542,7 +542,7 @@
     ctx.restore();
   }
 
-  function drawHandPart(ctx, img, profile, elPt, wrPt, hdPt, hasHand, rigScale) {
+  function drawHandPart(ctx, img, profile, elPt, wrPt, hdPt, hasHand, rigScale, trimTopPx) {
     const box = profile.parts.hand;
     const sc = profile.scale.hand;
     if (!box || !sc) return;
@@ -560,6 +560,27 @@
       if (Math.hypot(dx, dy) > 0.001) {
         ang = Math.atan2(dy, dx) - Math.PI * 0.5;
       }
+    }
+
+    if (trimTopPx > 0) {
+      const sx = box[0];
+      const sy = box[1];
+      const sw = box[2];
+      const sh = box[3];
+      const px = box[4];
+      const py = box[5];
+      const cut = Math.min(sh - 4, trimTopPx);
+      const effSy = sy + cut;
+      const effSh = sh - cut;
+      const scX = (typeof sc === 'number' ? sc : sc[0]) * rigScale;
+      const scY = (typeof sc === 'number' ? sc : sc[1]) * rigScale;
+      ctx.save();
+      ctx.translate(wrPt.x, wrPt.y);
+      if (ang !== 0) ctx.rotate(ang);
+      ctx.scale(scX, scY);
+      ctx.drawImage(img, sx, effSy, sw, effSh, sx - px, effSy - py, sw, effSh);
+      ctx.restore();
+      return;
     }
 
     drawSinglePart(ctx, img, box, sc, wrPt.x, wrPt.y, ang, 0, rigScale);
@@ -597,7 +618,7 @@
     const hasFloor = Number.isFinite(maxFloorLocalY);
     const cosR = Math.cos(capeRot);
     const sinR = Math.sin(capeRot);
-    const amp = 16;
+    const amp = 8;
 
     for (let dy = 0; dy < maxDrop; dy += slicePx) {
       const sliceH = Math.min(slicePx, maxDrop - dy);
@@ -650,7 +671,10 @@
 
     drawTwoPointLimb(ctx, img, parts.thigh, scales.thigh, hp.x, hp.y, kn.x, kn.y, rigScale);
     drawFootPart(ctx, img, profile, entry, an, bl, hasBall, to, hasToe, ankleHPx, footBallPx, rigScale);
-    drawTwoPointLimb(ctx, img, parts.calf, scales.calf, kn.x, kn.y, an.x, an.y, rigScale);
+    const calfTrimBottom = !profile.toeAtlas
+      ? Math.max(0, parts.calf[3] - ((parts.calf[7] - parts.calf[1]) + 3))
+      : 0;
+    drawTwoPointLimb(ctx, img, parts.calf, scales.calf, kn.x, kn.y, an.x, an.y, rigScale, calfTrimBottom);
 
     if (caps && cc && caps.knee > 0) {
       const col = resolveCapColor(cc.kneeNear, cc.kneeFar, isFar, isShadow);
@@ -658,7 +682,7 @@
     }
   }
 
-  function drawArmComposite(ctx, img, profile, entry, isFar, isShadow, rigScale, sh, el, wr, hd, hasHand, skipHand) {
+  function drawArmComposite(ctx, img, profile, entry, isFar, isShadow, rigScale, sh, el, wr, hd, hasHand, skipHand, handBehindLower) {
     const parts = profile.parts;
     const scales = profile.scale;
     const caps = profile.caps;
@@ -669,13 +693,16 @@
       const col = resolveCapColor(cc.shoulderNear, cc.shoulderFar, isFar, isShadow);
       if (col) drawJointCap(ctx, sh.x, sh.y, caps.shoulder * rigScale, col);
     }
+    if (!skipHand && handBehindLower) {
+      drawHandPart(ctx, img, profile, el, wr, hd, hasHand, rigScale, 0);
+    }
     drawTwoPointLimb(ctx, img, parts.lower, scales.lower, el.x, el.y, wr.x, wr.y, rigScale);
     if (caps && cc && caps.elbow > 0) {
       const col = resolveCapColor(cc.elbowNear, cc.elbowFar, isFar, isShadow);
       if (col) drawJointCap(ctx, el.x, el.y, caps.elbow * rigScale, col);
     }
-    if (!skipHand) {
-      drawHandPart(ctx, img, profile, el, wr, hd, hasHand, rigScale);
+    if (!skipHand && !handBehindLower) {
+      drawHandPart(ctx, img, profile, el, wr, hd, hasHand, rigScale, 0);
     }
   }
 
@@ -924,7 +951,7 @@
     }
     const fHasHand = isValidPoint(nJ.hand);
     if (fHasHand) toLocal(_locHd, nJ.hand, rootX, rootY, facing);
-    drawArmComposite(ctx, imgFar, profile, entry, true, isShadow, rigScale, _locSh, _locEl, _locWr, _locHd, fHasHand, false);
+    drawArmComposite(ctx, imgFar, profile, entry, true, isShadow, rigScale, _locSh, _locEl, _locWr, _locHd, fHasHand, false, true);
     // Simpan posisi tangan penggenggam (farHand) di _ptA/_ptB sebelum scratch dipakai layer lain
     _ptA.x = _locEl.x; _ptA.y = _locEl.y;
     _ptB.x = _locWr.x; _ptB.y = _locWr.y;
@@ -986,7 +1013,7 @@
         const fbAng = Math.atan2(_ptB.y - _ptA.y, _ptB.x - _ptA.x);
         drawHeroWeapon(ctx, imgFar, profile, weaponPart, _ptB.x, _ptB.y, fbAng, rigScale);
       }
-      drawHandPart(ctx, imgFar, profile, _ptA, _ptB, _locHd, fHasHand, rigScale);
+      drawHandPart(ctx, imgFar, profile, _ptA, _ptB, _locHd, fHasHand, rigScale, 34);
     }
 
     // 10. nearArm (depan torso, terang) <- target lengan B
@@ -999,7 +1026,7 @@
     }
     const nHasHand = isValidPoint(fJ.hand);
     if (nHasHand) toLocal(_locHd, fJ.hand, rootX, rootY, facing);
-    drawArmComposite(ctx, imgNear, profile, entry, false, isShadow, rigScale, _locSh, _locEl, _locWr, _locHd, nHasHand, false);
+    drawArmComposite(ctx, imgNear, profile, entry, false, isShadow, rigScale, _locSh, _locEl, _locWr, _locHd, nHasHand, false, true);
   }
 
   function bindYaya(ctx, profile, entry, joints, opt, imgNear, imgFar, isShadow, rigScale, facing, torsoRot, pelvisRot, headRot) {
@@ -1095,21 +1122,21 @@
     const skOffY = offsets.skirt[1] * rigScale;
     drawSinglePart(ctx, imgNear, parts.skirt, scales.skirt, skOffX * cs - skOffY * ss, skOffX * ss + skOffY * cs, skirtRot, 0, rigScale);
 
-    // 6. torso
-    const torsoOffX = offsets.torso[0] * rigScale;
-    const torsoOffY = offsets.torso[1] * rigScale;
-    drawSinglePart(ctx, imgNear, parts.torso, scales.torso, torsoOffX * cosT - torsoOffY * sinT, torsoOffX * sinT + torsoOffY * cosT, torsoRot, profile.torsoShear || 0, rigScale);
-
-    // 7. ponytail (di belakang kepala, berayun sinus lembut)
+    // 6. ponytail (di belakang kepala, berayun sinus lembut)
     const ptSway = Math.sin(time * 2.9 - 0.5) * 0.075;
     const ptOffX = offsets.ponytail[0] * rigScale;
     const ptOffY = offsets.ponytail[1] * rigScale;
     drawSinglePart(ctx, imgNear, parts.ponytail, scales.ponytail, _locNeck.x + (ptOffX * cosH - ptOffY * sinH), _locNeck.y + (ptOffX * sinH + ptOffY * cosH), headRot + ptSway, 0, rigScale);
 
-    // 8. head
+    // 7. head (di belakang torso agar kerah emas menutup pangkal leher tanpa celah)
     const neckOffX = offsets.neck[0] * rigScale;
     const neckOffY = offsets.neck[1] * rigScale;
     drawSinglePart(ctx, imgNear, parts.head, scales.head, _locNeck.x + (neckOffX * cosT - neckOffY * sinT), _locNeck.y + (neckOffX * sinT + neckOffY * cosT), headRot, 0, rigScale);
+
+    // 8. torso
+    const torsoOffX = offsets.torso[0] * rigScale;
+    const torsoOffY = offsets.torso[1] * rigScale;
+    drawSinglePart(ctx, imgNear, parts.torso, scales.torso, torsoOffX * cosT - torsoOffY * sinT, torsoOffX * sinT + torsoOffY * cosT, torsoRot, profile.torsoShear || 0, rigScale);
 
     // 9. scythe (weaponGripF -> weaponTipF) + gambar ulang farHand di atas gagang
     const weaponPart = resolveHeroWeaponMode('yaya_killer', opt);
@@ -1210,9 +1237,27 @@
       headRot = Math.atan2(_locHead.y - _locNeck.y, _locHead.x - _locNeck.x) + Math.PI * 0.5;
     }
 
+    let floorLiftY = 0;
+    if (profile.kind === 'hero' && opt && opt.floorY != null) {
+      const fY = opt.floorY;
+      let maxFootY = -Infinity;
+      if (isValidPoint(nJ.toe) && nJ.toe.y > maxFootY) maxFootY = nJ.toe.y;
+      if (isValidPoint(nJ.ball) && nJ.ball.y > maxFootY) maxFootY = nJ.ball.y;
+      if (isValidPoint(fJ.toe) && fJ.toe.y > maxFootY) maxFootY = fJ.toe.y;
+      if (isValidPoint(fJ.ball) && fJ.ball.y > maxFootY) maxFootY = fJ.ball.y;
+      if (maxFootY === -Infinity) {
+        const aH = joints.ankleHeightPx || 0;
+        const anMax = nJ.ankle.y > fJ.ankle.y ? nJ.ankle.y : fJ.ankle.y;
+        maxFootY = anMax + aH;
+      }
+      if (maxFootY > fY) {
+        floorLiftY = fY - maxFootY;
+      }
+    }
+
     ctx.save();
     if (globalAlpha < 0.999) ctx.globalAlpha *= globalAlpha;
-    ctx.translate(rootX, rootY);
+    ctx.translate(rootX, rootY + floorLiftY);
     if (facing === -1) ctx.scale(-1, 1);
 
     if (profileId === 'andre') {
