@@ -112,7 +112,7 @@
       color: '#0f0a1f',
       secondary: '#f5b841',
       accent: '#ffe58f',
-      skinColor: '#f4f4f8',
+      skinColor: '#f7e6d8',
       eyeColor: '#141126',
       bodyType: 'male',
       bodyBuild: 'athletic',

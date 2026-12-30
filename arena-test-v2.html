@@ -107,6 +107,7 @@
   <script src="js/storage-v2.js"></script>
   <script src="js/render-core-v2.js"></script>
   <script src="js/render-body-v2.js"></script>
+  <script src="js/render-hero-v2.js"></script>
   <script src="js/render-weapons-v2.js"></script>
   <script src="js/sorcery-v2.js"></script>
   <script src="js/effects-v2.js"></script>
@@ -127,6 +128,7 @@
       const EffectsV2 = AHO.EffectsV2;
       const AudioV2 = AHO.AudioV2;
       const BodyV2 = AHO.RenderBodyV2;
+      const HeroV2 = AHO.RenderHeroV2;
       const WeapV2 = AHO.RenderWeaponsV2;
 
       const canvas = document.getElementById('arenaCanvas');
@@ -529,12 +531,13 @@
           WeapV2.clearSmearTrail(vis.smear);
         }
 
-        BodyV2.drawMannequin(ctx, f.skel, {
+        HeroV2.drawHero(ctx, f.skel, f.hero || f.id, {
           theme: ui.theme,
           showSpring: true,
           hairChain: vis.hair,
           capeChain: vis.cape,
-          floorY: EngineV2.FLOOR_Y
+          floorY: EngineV2.FLOOR_Y,
+          time: duel.time
         });
 
         if (f.weapon && f.weapon !== 'none') {

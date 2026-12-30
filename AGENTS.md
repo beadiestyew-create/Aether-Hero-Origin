@@ -20,7 +20,7 @@
 ## Peta Referensi
 - `docs/SKELETON_V2_BLUEPRINT.md` — Spesifikasi resmi rig, proporsi, IK, format klip V2, dan `RigAdapter`.
 - `docs/LEGACY_SYSTEMS.md` — Aturan main yang diwarisi dari V1 (Tier `T0`–`T5`, Mastery `D`–`S`, Sorcery `I`–`V`, Traits, alur tempur, dan data Base Andre & Yaya Killer).
-- `_legacy_ref/` — Kode mentah non-rig V1 untuk referensi *porting* sementara. **DILARANG** menyalin kode rig/renderer lama atau merujuk `poses.js`/`DIM` lama. Folder ini akan dihapus setelah Tahap 4 selesai.
+- `_legacy_ref/` — *(Telah dihapus setelah Tahap 4 selesai; arsip asli tersimpan di repo `Aether-Hero`.)*
 
 ## Backlog Catatan Porting (Tahap 4)
 - [x] Trait `ui` (Ultra Instinct) disinkronkan ke **`+10%` (`0.10`)** pada teks & kode (`js/traits-v2.js`), selaras dengan implementasi aktual V1.
@@ -38,4 +38,6 @@
   - [x] Tahap 4B — Engine tempur, AI, collision & sorcery proyektil via `RigAdapter`
   - [x] Tahap 4C — Audio SFX & VFX tanpa `shadowBlur`
 - [ ] Tahap 5 — Rakit 2 Hero Inti Base (Andre & Yaya Killer)
+  - [x] Tahap 5A — Infrastruktur `RenderHeroV2`, Andre (Base), poles `star_staff`, & hapus `_legacy_ref/`
+  - [ ] Tahap 5B — Yaya Killer (Base) & poles `scythe`
 - [ ] Tahap 6 — UI Navy-Kuning *Slanted* & Deploy Preview

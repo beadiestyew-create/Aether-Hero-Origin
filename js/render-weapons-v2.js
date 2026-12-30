@@ -34,8 +34,9 @@
   }
 
   /**
-   * Menggambar placeholder ramping star_staff (Andre):
-   * total panjang ≈ 0.98× tinggi badan, terkunci tepat pada weaponGripF.
+   * Menggambar star_staff final (Andre Base):
+   * proporsi ramping ~0.98×H terkunci di weaponGripF -> weaponTipF,
+   * dengan rim highlight terang, lilitan spiral emas, cincin leher, dan permata bintang.
    */
   function drawStarStaff(ctx, skel, opts) {
     if (!ctx || !skel) return;
@@ -43,117 +44,211 @@
     const grip = skel.weaponGripF;
     const tip = skel.weaponTipF;
     const ang = Math.atan2(tip.y - grip.y, tip.x - grip.x);
-    const lineW = clamp(h * 0.0040, 1.0, 1.5);
+    const lineW = clamp(h * 0.0040, 1.05, 1.55);
     const isShadow = opts && opts.theme === 'shadow';
 
     const buttLen = h * 0.34;
     const headLen = h * 0.64; // total = 0.98 H
-    const shaftW = Math.max(3.0, h * 0.017);
+    const shaftW = Math.max(3.4, h * 0.020);
     const halfW = shaftW * 0.5;
 
-    const shaftCol = isShadow ? '#0f172a' : '#1b2036';
-    const shaftHi = isShadow ? '#334155' : '#3a4263';
-    const gold = isShadow ? '#ffe07d' : '#f5c442';
-    const goldHi = '#fff3b8';
+    const shaftCol = isShadow ? '#0f172a' : '#1b1d30';
+    const shaftRim = isShadow ? '#ffe58f' : '#cbd5e1';
+    const shaftMid = isShadow ? '#334155' : '#4a5578';
+    const gold = isShadow ? '#ffd86b' : '#f5b841';
+    const goldShade = isShadow ? '#b47b1e' : '#c98a1c';
+    const goldHi = '#fff5c2';
+    const gemEdge = isShadow ? '#fde047' : '#7c3aed';
     const gem = isShadow ? '#ffffff' : '#c084fc';
+    const gemHi = '#f3e8ff';
     const gemCore = '#ffffff';
-    const ink = isShadow ? '#243558' : makeInk('#1b2036');
-    const goldInk = isShadow ? '#3d3012' : makeInk('#f5c442');
+    const ink = isShadow ? '#2d3f66' : '#161124';
+    const goldInk = isShadow ? '#3d3012' : '#5e3c09';
 
     ctx.save();
     ctx.translate(grip.x, grip.y);
     ctx.rotate(ang);
 
-    // 1. Slender tapered shaft passing straight through grip (0, 0)
+    // 1. Slender tapered dark shaft passing straight through grip (0, 0)
     ctx.fillStyle = shaftCol;
     ctx.strokeStyle = ink;
     ctx.lineWidth = lineW;
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(-buttLen, -halfW * 0.72);
+    ctx.moveTo(-buttLen, -halfW * 0.78);
     ctx.lineTo(headLen - h * 0.06, -halfW);
     ctx.lineTo(headLen - h * 0.06, halfW);
-    ctx.lineTo(-buttLen, halfW * 0.72);
+    ctx.lineTo(-buttLen, halfW * 0.78);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Subtle metallic highlight stripe along shaft
-    ctx.strokeStyle = alphaCol(shaftHi, 0.72);
-    ctx.lineWidth = Math.max(1.0, shaftW * 0.24);
+    // Soft mid metallic sheen along center-top
+    ctx.strokeStyle = alphaCol(shaftMid, isShadow ? 0.55 : 0.78);
+    ctx.lineWidth = Math.max(1.2, shaftW * 0.34);
     ctx.beginPath();
-    ctx.moveTo(-buttLen + 6, -halfW * 0.28);
-    ctx.lineTo(headLen - h * 0.08, -halfW * 0.34);
+    ctx.moveTo(-buttLen + h * 0.02, -halfW * 0.22);
+    ctx.lineTo(headLen - h * 0.075, -halfW * 0.26);
     ctx.stroke();
 
-    // 2. Slim gold grip wrap & collar rings
+    // Crisp bright rim highlight along top edge so dark shaft pops on navy & shadow BG
+    ctx.strokeStyle = alphaCol(shaftRim, isShadow ? 0.90 : 0.78);
+    ctx.lineWidth = Math.max(0.85, lineW * 0.68);
+    ctx.beginPath();
+    ctx.moveTo(-buttLen + h * 0.015, -halfW * 0.78);
+    ctx.lineTo(headLen - h * 0.07, -halfW * 0.92);
+    ctx.stroke();
+
+    // Subtle secondary bottom gold/silver rim for crisp silhouette separation
+    ctx.strokeStyle = alphaCol(isShadow ? gold : '#64748b', isShadow ? 0.45 : 0.50);
+    ctx.lineWidth = Math.max(0.7, lineW * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(-buttLen + h * 0.02, halfW * 0.78);
+    ctx.lineTo(headLen - h * 0.08, halfW * 0.88);
+    ctx.stroke();
+
+    // 2. Spiral diagonal gold wraps below grip (matches andre_full.webp)
+    ctx.strokeStyle = gold;
+    ctx.lineWidth = Math.max(1.5, shaftW * 0.32);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 4; i++) {
+      const wx = -h * (0.045 + i * 0.036);
+      ctx.moveTo(wx - h * 0.012, -halfW * 0.95);
+      ctx.lineTo(wx + h * 0.012, halfW * 0.95);
+    }
+    ctx.stroke();
+
+    // Grip end gold collar rings
+    ctx.fillStyle = gold;
+    ctx.strokeStyle = goldInk;
+    ctx.lineWidth = lineW * 0.8;
+    const rings = [
+      { x: -h * 0.195, w: h * 0.018, s: 1.18 },
+      { x: -h * 0.022, w: h * 0.016, s: 1.22 },
+      { x: h * 0.052, w: h * 0.020, s: 1.25 }
+    ];
+    for (let i = 0; i < rings.length; i++) {
+      const r = rings[i];
+      ctx.fillRect(r.x, -halfW * r.s, r.w, shaftW * r.s);
+      ctx.strokeRect(r.x, -halfW * r.s, r.w, shaftW * r.s);
+    }
+
+    // Ornate flared neck collar beneath star head
+    const collarX = headLen - h * 0.118;
+    ctx.fillStyle = gold;
+    ctx.beginPath();
+    ctx.moveTo(collarX, -halfW * 1.15);
+    ctx.lineTo(collarX + h * 0.046, -halfW * 1.95);
+    ctx.lineTo(collarX + h * 0.058, 0);
+    ctx.lineTo(collarX + h * 0.046, halfW * 1.95);
+    ctx.lineTo(collarX, halfW * 1.15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 3. Elongated bottom gold diamond finial
     ctx.fillStyle = gold;
     ctx.strokeStyle = goldInk;
     ctx.lineWidth = lineW * 0.85;
-    // Lower ring & upper grip ring
-    ctx.fillRect(-h * 0.06, -halfW * 1.18, h * 0.020, shaftW * 1.18);
-    ctx.strokeRect(-h * 0.06, -halfW * 1.18, h * 0.020, shaftW * 1.18);
-    ctx.fillRect(h * 0.055, -halfW * 1.18, h * 0.018, shaftW * 1.18);
-    ctx.strokeRect(h * 0.055, -halfW * 1.18, h * 0.018, shaftW * 1.18);
-
-    // Neck collar beneath star head
-    ctx.fillRect(headLen - h * 0.115, -halfW * 1.45, h * 0.032, shaftW * 1.45);
-    ctx.strokeRect(headLen - h * 0.115, -halfW * 1.45, h * 0.032, shaftW * 1.45);
-
-    // 3. Bottom small lancip diamond tip
-    ctx.fillStyle = gold;
     ctx.beginPath();
-    ctx.moveTo(-buttLen - h * 0.048, 0);
-    ctx.lineTo(-buttLen, -halfW * 1.05);
-    ctx.lineTo(-buttLen + h * 0.022, 0);
-    ctx.lineTo(-buttLen, halfW * 1.05);
+    ctx.moveTo(-buttLen - h * 0.062, 0);
+    ctx.lineTo(-buttLen - h * 0.008, -halfW * 1.55);
+    ctx.lineTo(-buttLen + h * 0.028, 0);
+    ctx.lineTo(-buttLen - h * 0.008, halfW * 1.55);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = goldHi;
+    ctx.beginPath();
+    ctx.moveTo(-buttLen - h * 0.050, 0);
+    ctx.lineTo(-buttLen - h * 0.008, -halfW * 0.90);
+    ctx.lineTo(-buttLen + h * 0.014, 0);
+    ctx.closePath();
+    ctx.fill();
 
-    // 4. Ornate slim 4-point star/diamond finial at top (proportional to andre_full.webp)
-    const cx = headLen - h * 0.012;
-    const rx = h * 0.095;
-    const ry = h * 0.072;
+    // 4. Ornate sculpted 4-point gold star finial (andre_full.webp)
+    const cx = headLen - h * 0.008;
+    const rx = h * 0.104;
+    const ry = h * 0.080;
+
+    // Gold base star
     ctx.fillStyle = gold;
     ctx.strokeStyle = goldInk;
     ctx.lineWidth = lineW * 0.95;
     ctx.beginPath();
     ctx.moveTo(cx + rx, 0);
-    ctx.quadraticCurveTo(cx + rx * 0.24, -ry * 0.24, cx, -ry);
-    ctx.quadraticCurveTo(cx - rx * 0.24, -ry * 0.24, cx - rx * 0.85, 0);
-    ctx.quadraticCurveTo(cx - rx * 0.24, ry * 0.24, cx, ry);
-    ctx.quadraticCurveTo(cx + rx * 0.24, ry * 0.24, cx + rx, 0);
+    ctx.quadraticCurveTo(cx + rx * 0.25, -ry * 0.26, cx, -ry);
+    ctx.quadraticCurveTo(cx - rx * 0.25, -ry * 0.26, cx - rx * 0.88, 0);
+    ctx.quadraticCurveTo(cx - rx * 0.25, ry * 0.26, cx, ry);
+    ctx.quadraticCurveTo(cx + rx * 0.25, ry * 0.26, cx + rx, 0);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Inner bright star bevel
+    // Lower star bevel shade
+    ctx.fillStyle = goldShade;
+    ctx.beginPath();
+    ctx.moveTo(cx + rx * 0.92, 0);
+    ctx.lineTo(cx, 0);
+    ctx.lineTo(cx, ry * 0.92);
+    ctx.quadraticCurveTo(cx + rx * 0.24, ry * 0.24, cx + rx * 0.92, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Upper bright bevel highlight
     ctx.fillStyle = goldHi;
     ctx.beginPath();
-    ctx.moveTo(cx + rx * 0.64, 0);
-    ctx.lineTo(cx, -ry * 0.56);
-    ctx.lineTo(cx - rx * 0.50, 0);
-    ctx.lineTo(cx, ry * 0.56);
+    ctx.moveTo(cx + rx * 0.72, 0);
+    ctx.lineTo(cx, -ry * 0.68);
+    ctx.lineTo(cx - rx * 0.56, 0);
+    ctx.lineTo(cx, 0);
     ctx.closePath();
     ctx.fill();
 
-    // Center diamond gem
-    ctx.fillStyle = gem;
+    // Solid luminous diamond gem center (0 shadowBlur)
+    ctx.fillStyle = gemEdge;
     ctx.strokeStyle = goldInk;
-    ctx.lineWidth = lineW * 0.72;
+    ctx.lineWidth = lineW * 0.75;
     ctx.beginPath();
-    ctx.moveTo(cx + h * 0.032, 0);
-    ctx.lineTo(cx, -h * 0.026);
-    ctx.lineTo(cx - h * 0.032, 0);
-    ctx.lineTo(cx, h * 0.026);
+    ctx.moveTo(cx + h * 0.040, 0);
+    ctx.lineTo(cx, -h * 0.032);
+    ctx.lineTo(cx - h * 0.040, 0);
+    ctx.lineTo(cx, h * 0.032);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
+    ctx.fillStyle = gem;
+    ctx.beginPath();
+    ctx.moveTo(cx + h * 0.030, 0);
+    ctx.lineTo(cx, -h * 0.024);
+    ctx.lineTo(cx - h * 0.030, 0);
+    ctx.lineTo(cx, h * 0.024);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = gemHi;
+    ctx.beginPath();
+    ctx.moveTo(cx + h * 0.018, -h * 0.004);
+    ctx.lineTo(cx, -h * 0.018);
+    ctx.lineTo(cx - h * 0.018, -h * 0.004);
+    ctx.lineTo(cx, h * 0.006);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp 4-point inner star glint
     ctx.fillStyle = gemCore;
     ctx.beginPath();
-    ctx.arc(cx + h * 0.008, -h * 0.006, Math.max(1.2, h * 0.009), 0, Math.PI * 2);
+    ctx.moveTo(cx + h * 0.020, 0);
+    ctx.lineTo(cx + h * 0.004, -h * 0.004);
+    ctx.lineTo(cx, -h * 0.020);
+    ctx.lineTo(cx - h * 0.004, -h * 0.004);
+    ctx.lineTo(cx - h * 0.020, 0);
+    ctx.lineTo(cx - h * 0.004, h * 0.004);
+    ctx.lineTo(cx, h * 0.020);
+    ctx.lineTo(cx + h * 0.004, h * 0.004);
+    ctx.closePath();
     ctx.fill();
 
     ctx.restore();

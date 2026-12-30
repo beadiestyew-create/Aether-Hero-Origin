@@ -1359,6 +1359,16 @@
   AHO.RenderBodyV2 = {
     PALETTES,
     getPalette,
-    drawMannequin
+    drawMannequin,
+    parts: {
+      getLimbSpecs,
+      drawFoot,
+      drawContinuousLimb,
+      drawShoulderBridge,
+      drawHand,
+      drawTorsoAndNeck,
+      drawHipBridge,
+      drawHead
+    }
   };
 })(window);

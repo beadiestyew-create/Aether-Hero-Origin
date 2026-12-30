@@ -79,7 +79,8 @@
             <span class="panel-title">Mode Render</span>
           </div>
           <div class="seg" id="renderModeSeg">
-            <button type="button" class="seg-btn active" data-render-mode="mannequin"><span>Manekin</span></button>
+            <button type="button" class="seg-btn active" data-render-mode="hero"><span>Hero</span></button>
+            <button type="button" class="seg-btn" data-render-mode="mannequin"><span>Manekin</span></button>
             <button type="button" class="seg-btn" data-render-mode="rig"><span>Rangka</span></button>
             <button type="button" class="seg-btn" data-render-mode="combo"><span>Gabung</span></button>
           </div>
@@ -200,7 +201,9 @@
   <script src="js/clips-core-v2.js"></script>
   <script src="js/clips-combat-v2.js"></script>
   <script src="js/render-core-v2.js"></script>
+  <script src="js/roster-v2.js"></script>
   <script src="js/render-body-v2.js"></script>
+  <script src="js/render-hero-v2.js"></script>
   <script src="js/render-weapons-v2.js"></script>
   <script>
     (function () {
@@ -210,6 +213,7 @@
       const Anim = window.AHO.AnimV2;
       const Rig = window.AHO.RigAdapter;
       const BodyV2 = window.AHO.RenderBodyV2;
+      const HeroV2 = window.AHO.RenderHeroV2;
       const WeapV2 = window.AHO.RenderWeaponsV2;
 
       const canvas = document.getElementById('studioCanvas');
@@ -299,7 +303,7 @@
 
       // State
       const state = {
-        renderMode: 'mannequin', // 'mannequin' | 'rig' | 'combo'
+        renderMode: 'hero', // 'hero' | 'mannequin' | 'rig' | 'combo'
         theme: 'classic', // 'classic' | 'shadow'
         rigMode: 'male', // 'male' | 'female' | 'both'
         facing: 1,
@@ -829,20 +833,27 @@
             WeapV2.clearSmearTrail(item.actor.smearTrail);
           }
 
-          if (state.renderMode === 'mannequin' || state.renderMode === 'combo') {
-            BodyV2.drawMannequin(ctx, item.actor.skel, {
+          if (state.renderMode === 'hero' || state.renderMode === 'mannequin' || state.renderMode === 'combo') {
+            const drawOpts = {
               theme: state.theme,
               showSpring: state.layers.spring,
               hairChain: item.actor.hair,
               capeChain: item.actor.cape,
-              floorY
-            });
-            // Draw placeholder weapon locked to weaponGripF->weaponTipF
+              floorY,
+              time: performance.now() / 1000
+            };
+            if (state.renderMode === 'hero' && HeroV2) {
+              const heroId = item.actor.bodyType === 'female' ? 'yaya_killer' : 'andre';
+              HeroV2.drawHero(ctx, item.actor.skel, heroId, drawOpts);
+            } else {
+              BodyV2.drawMannequin(ctx, item.actor.skel, drawOpts);
+            }
+            // Draw weapon locked to weaponGripF->weaponTipF
             if (state.weapon && state.weapon !== 'none') {
               WeapV2.drawWeapon(ctx, item.actor.skel, state.weapon, { theme: state.theme });
             }
-            // Keep caption underneath feet in mannequin mode
-            if (item.label && state.renderMode === 'mannequin') {
+            // Keep caption underneath feet in hero/mannequin mode
+            if (item.label && (state.renderMode === 'hero' || state.renderMode === 'mannequin')) {
               ctx.save();
               ctx.font = '700 11px ui-monospace, Menlo, monospace';
               ctx.textAlign = 'center';
