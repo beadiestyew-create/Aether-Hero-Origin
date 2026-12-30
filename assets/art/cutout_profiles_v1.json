@@ -486,7 +486,17 @@
       },
       "capeSlicePx": 18,
       "capeMaxDrop": 707,
-      "farBrightness": 0.82
+      "farBrightness": 0.82,
+      "shoulderSocket": {
+        "near": [
+          -29,
+          -82
+        ],
+        "far": [
+          16,
+          -74
+        ]
+      }
     },
     "yaya_killer": {
       "kind": "hero",
@@ -677,6 +687,16 @@
         "kneeColor": "#f9c8a9"
       },
       "farBrightness": 0.82,
+      "shoulderSocket": {
+        "near": [
+          -23,
+          -74.5
+        ],
+        "far": [
+          16,
+          -74
+        ]
+      },
       "notes": "foot shifted x by -82 from original Wing_Skeleton.html (642->560, pivot 706->624); exclude.wing masked out cleanly. No ctx.clip needed."
     }
   }

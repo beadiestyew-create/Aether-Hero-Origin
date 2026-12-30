@@ -147,7 +147,11 @@
         }),
         capeSlicePx: 18,
         capeMaxDrop: 707,
-        farBrightness: 0.82
+        farBrightness: 0.82,
+        shoulderSocket: Object.freeze({
+          near: Object.freeze([-29, -82]),
+          far: Object.freeze([16, -74])
+        })
       }),
       yaya_killer: Object.freeze({
         kind: 'hero',
@@ -198,6 +202,10 @@
           kneeColor: '#f9c8a9'
         }),
         farBrightness: 0.82,
+        shoulderSocket: Object.freeze({
+          near: Object.freeze([-23, -74.5]),
+          far: Object.freeze([16, -74])
+        }),
         notes: 'foot shifted x by -82 from original Wing_Skeleton.html (642->560, pivot 706->624); exclude.wing masked out cleanly. No ctx.clip needed.'
       })
     })
