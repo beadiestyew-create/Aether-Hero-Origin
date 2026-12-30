@@ -76,6 +76,17 @@
       <aside class="sidebar">
         <div class="panel-block">
           <div class="panel-head">
+            <span class="panel-title">Sumber Render</span>
+          </div>
+          <div class="seg" id="sourceSeg">
+            <button type="button" class="seg-btn active" data-source="vector"><span>Vektor Lama</span></button>
+            <button type="button" class="seg-btn" data-source="cutout_male"><span>Manekin Pria</span></button>
+            <button type="button" class="seg-btn" data-source="cutout_female"><span>Manekin Wanita</span></button>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="panel-head">
             <span class="panel-title">Mode Render</span>
           </div>
           <div class="seg" id="renderModeSeg">
@@ -88,10 +99,10 @@
 
         <div class="panel-block">
           <div class="panel-head">
-            <span class="panel-title">Tema Manekin</span>
+            <span class="panel-title">Mode Tampilan</span>
           </div>
           <div class="seg" id="themeSeg">
-            <button type="button" class="seg-btn active" data-theme="classic"><span>Klasik</span></button>
+            <button type="button" class="seg-btn active" data-theme="classic"><span>Normal</span></button>
             <button type="button" class="seg-btn" data-theme="shadow"><span>Shadow</span></button>
           </div>
         </div>
@@ -205,6 +216,8 @@
   <script src="js/render-body-v2.js"></script>
   <script src="js/render-hero-v2.js"></script>
   <script src="js/render-weapons-v2.js"></script>
+  <script src="js/cutout-data-v2.js"></script>
+  <script src="js/render-cutout-v2.js"></script>
   <script>
     (function () {
       'use strict';
@@ -215,6 +228,8 @@
       const BodyV2 = window.AHO.RenderBodyV2;
       const HeroV2 = window.AHO.RenderHeroV2;
       const WeapV2 = window.AHO.RenderWeaponsV2;
+      const CutoutData = window.AHO.CutoutDataV2;
+      const CutoutV2 = window.AHO.RenderCutoutV2;
 
       const canvas = document.getElementById('studioCanvas');
       const ctx = canvas.getContext('2d');
@@ -303,12 +318,14 @@
 
       // State
       const state = {
+        renderSource: 'vector', // 'vector' | 'cutout_male' | 'cutout_female'
         renderMode: 'hero', // 'hero' | 'mannequin' | 'rig' | 'combo'
         theme: 'classic', // 'classic' | 'shadow'
         rigMode: 'male', // 'male' | 'female' | 'both'
         facing: 1,
         clipCat: 'gerak',
         clipId: 'idle_stance',
+        cutoutFallback: false,
         camZoom: 1.0,
         camFocusY: 0.48,
         dualGap: 0,
@@ -343,6 +360,15 @@
 
       const player = Anim.createPlayer(state.clipId);
       player.loopOverride = true;
+
+      // Scratch object reusable untuk RenderCutoutV2.render (0 alokasi per frame)
+      const cutoutOpts = {
+        facing: 1,
+        mode: 'normal',
+        debug: false,
+        floorY: 460,
+        drawShadow: true
+      };
 
       // Two reusable actors (for single or dual comparison)
       function makeActor(bodyType) {
@@ -738,6 +764,15 @@
 
         if (isScrubbing) player.paused = prevPaused;
 
+        // Sync actor scales (otomatis terapkan recommendedScale 0.945 untuk cutout wanita saat perbandingan)
+        const isCutoutSource = state.renderSource === 'cutout_male' || state.renderSource === 'cutout_female';
+        const femaleProf = CutoutData ? CutoutData.getProfile('mannequin_female') : null;
+        const femaleRecScale = (femaleProf && femaleProf.recommendedScale) || 0.945;
+        actors.male.scale = Skel.PROPORTIONS.male.defaultScale;
+        actors.female.scale = isCutoutSource
+          ? Skel.PROPORTIONS.male.defaultScale * femaleRecScale
+          : Skel.PROPORTIONS.female.defaultScale;
+
         // Compute skeletons
         const cx = state.viewW * 0.5;
         const floorY = state.floorY;
@@ -750,24 +785,37 @@
           actors.male.facing = state.facing;
           actors.male.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(actors.male, pose, actors.male.skel);
-          drawList.push({ actor: actors.male, label: 'MALE (1:6.0) · ANDRE' });
+          drawList.push({
+            actor: actors.male,
+            profileId: 'mannequin_male',
+            label: isCutoutSource ? 'CUT-OUT PRIA · 1.00×' : 'MALE (1:6.0) · ANDRE'
+          });
 
           actors.female.x = cx + offset;
           actors.female.y = floorY;
           actors.female.facing = state.facing;
           actors.female.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(actors.female, pose, actors.female.skel);
-          drawList.push({ actor: actors.female, label: 'FEMALE (1:5.8) · YAYA' });
+          drawList.push({
+            actor: actors.female,
+            profileId: 'mannequin_female',
+            label: isCutoutSource ? `CUT-OUT WANITA · ${femaleRecScale.toFixed(3)}×` : 'FEMALE (1:5.8) · YAYA'
+          });
         } else {
-          const target = actors[state.rigMode];
+          const activeRig = state.rigMode;
+          const target = actors[activeRig];
           target.x = cx;
           target.y = floorY;
           target.facing = state.facing;
           target.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(target, pose, target.skel);
+          const profId = activeRig === 'female' ? 'mannequin_female' : 'mannequin_male';
           drawList.push({
             actor: target,
-            label: state.rigMode === 'female' ? 'FEMALE (1:5.8) · YAYA' : 'MALE (1:6.0) · ANDRE'
+            profileId: profId,
+            label: isCutoutSource
+              ? (activeRig === 'female' ? `CUT-OUT WANITA · ${femaleRecScale.toFixed(3)}×` : 'CUT-OUT PRIA · 1.00×')
+              : (activeRig === 'female' ? 'FEMALE (1:5.8) · YAYA' : 'MALE (1:6.0) · ANDRE')
           });
         }
 
@@ -816,6 +864,7 @@
         drawGridAndGuides(floorY, state.viewW, state.viewH);
 
         const activeClip = Anim.getClip(state.clipId);
+        state.cutoutFallback = false;
 
         for (let i = 0; i < drawList.length; i++) {
           const item = drawList[i];
@@ -833,7 +882,34 @@
             WeapV2.clearSmearTrail(item.actor.smearTrail);
           }
 
-          if (state.renderMode === 'hero' || state.renderMode === 'mannequin' || state.renderMode === 'combo') {
+          let drewCutout = false;
+          if (isCutoutSource && CutoutV2 && state.renderMode !== 'rig') {
+            cutoutOpts.facing = item.actor.facing;
+            cutoutOpts.mode = state.theme === 'shadow' ? 'shadow' : 'normal';
+            cutoutOpts.debug = state.renderMode === 'combo';
+            cutoutOpts.floorY = floorY;
+            cutoutOpts.drawShadow = true;
+            drewCutout = CutoutV2.render(ctx, item.profileId, item.actor.skel, cutoutOpts);
+            if (!drewCutout) {
+              state.cutoutFallback = true;
+            } else if (item.label) {
+              ctx.save();
+              ctx.font = '700 11px ui-monospace, Menlo, monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = '#f5c442';
+              ctx.fillText(item.label, item.actor.skel.root.x, floorY + 22);
+              ctx.fillStyle = '#8ea1c4';
+              ctx.font = '10px ui-monospace, Menlo, monospace';
+              ctx.fillText(
+                `atlas=${item.profileId} · scale=${item.actor.scale.toFixed(3)} · mode=${cutoutOpts.mode}`,
+                item.actor.skel.root.x,
+                floorY + 36
+              );
+              ctx.restore();
+            }
+          }
+
+          if (!drewCutout && (state.renderMode === 'hero' || state.renderMode === 'mannequin' || state.renderMode === 'combo')) {
             const drawOpts = {
               theme: state.theme,
               showSpring: state.layers.spring,
@@ -842,7 +918,7 @@
               floorY,
               time: performance.now() / 1000
             };
-            if (state.renderMode === 'hero' && HeroV2) {
+            if (!isCutoutSource && state.renderMode === 'hero' && HeroV2) {
               const heroId = item.actor.bodyType === 'female' ? 'yaya_killer' : 'andre';
               HeroV2.drawHero(ctx, item.actor.skel, heroId, drawOpts);
             } else {
@@ -874,7 +950,7 @@
               WeapV2.drawWeapon(ctx, item.actor.skel, state.weapon, { theme: state.theme });
             }
             drawSkeletonDebug(item.actor, item.label);
-          } else if (state.renderMode === 'combo') {
+          } else if (state.renderMode === 'combo' && !drewCutout) {
             ctx.save();
             ctx.globalAlpha = 0.72;
             drawSkeletonDebug(item.actor, item.label);
@@ -897,8 +973,10 @@
         }
 
         const primary = drawList[0].actor;
+        const srcTag = state.cutoutFallback ? `${state.renderSource} [FALLBACK vektor]` : state.renderSource;
+        const dispMode = state.theme === 'shadow' ? 'shadow' : 'normal';
         hudRig.innerHTML =
-          `MODE <b>${state.renderMode}</b> (${state.theme}) · RIG <b>${state.rigMode === 'both' ? 'dual' : primary.bodyType}</b> · facing <b>${state.facing === 1 ? '+1' : '-1'}</b> · expr <b>${primary.skel.expr}</b>`;
+          `SRC <b>${srcTag}</b> · MODE <b>${state.renderMode}</b> (${dispMode}) · RIG <b>${state.rigMode === 'both' ? 'dual' : primary.bodyType}</b> · facing <b>${state.facing === 1 ? '+1' : '-1'}</b>`;
         hudIK.innerHTML =
           `IK F(w=<b>${pose.ikF.w.toFixed(2)}</b> r=<b>${pose.ikF.roll.toFixed(2)}</b>) · B(w=<b>${pose.ikB.w.toFixed(2)}</b> r=<b>${pose.ikB.roll.toFixed(2)}</b>)`;
 
@@ -924,6 +1002,34 @@
           onSelect(val, btn);
         });
       }
+
+      function setSourceUI(src) {
+        const next = (src === 'cutout_male' || src === 'cutout_female') ? src : 'vector';
+        state.renderSource = next;
+        document.querySelectorAll('#sourceSeg .seg-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-source') === next);
+        });
+        if (next === 'cutout_male' && state.rigMode !== 'both') {
+          state.rigMode = 'male';
+          rigBadge.textContent = 'CUT-OUT PRIA';
+        } else if (next === 'cutout_female' && state.rigMode !== 'both') {
+          state.rigMode = 'female';
+          rigBadge.textContent = 'CUT-OUT WANITA';
+        } else if (next === 'vector') {
+          rigBadge.textContent =
+            state.rigMode === 'male' ? 'MALE 1:6.0' : state.rigMode === 'female' ? 'FEMALE 1:5.8' : 'DUAL COMPARE';
+        } else if (state.rigMode === 'both') {
+          rigBadge.textContent = 'DUAL CUT-OUT';
+        }
+        document.querySelectorAll('#rigSeg .seg-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-rig') === state.rigMode);
+        });
+      }
+
+      bindSegmented('sourceSeg', 'source', (val) => {
+        setSourceUI(val);
+        resetSprings();
+      });
 
       bindSegmented('renderModeSeg', 'render-mode', (val) => {
         state.renderMode = val;
@@ -1113,6 +1219,9 @@
       // Expose lightweight debug hook for Playwright verification
       window.__POSE_STUDIO__ = {
         setState(opts) {
+          if (opts.source) {
+            setSourceUI(opts.source);
+          }
           if (opts.renderMode) {
             state.renderMode = opts.renderMode;
             document.querySelectorAll('#renderModeSeg .seg-btn').forEach((b) => {
@@ -1188,7 +1297,20 @@
         getMetrics() {
           const a = actors[state.rigMode === 'female' ? 'female' : 'male'];
           return {
+            source: state.renderSource,
+            renderMode: state.renderMode,
+            theme: state.theme,
+            cutoutFallback: state.cutoutFallback,
+            cutoutStatus: CutoutV2
+              ? {
+                  mannequin_male: CutoutV2.getStatus('mannequin_male'),
+                  mannequin_female: CutoutV2.getStatus('mannequin_female')
+                }
+              : null,
             rigMode: state.rigMode,
+            actorScale: a.scale,
+            maleScale: actors.male.scale,
+            femaleScale: actors.female.scale,
             weapon: state.weapon,
             facing: state.facing,
             clipId: state.clipId,
@@ -1213,6 +1335,12 @@
           };
         }
       };
+
+      // Preload khusus atlas manekin untuk Tahap 5.1 (Andre/Yaya dipasang di Tahap 5.2)
+      if (CutoutV2) {
+        CutoutV2.loadProfile('mannequin_male');
+        CutoutV2.loadProfile('mannequin_female');
+      }
 
       // Init
       window.addEventListener('resize', resizeCanvas);
