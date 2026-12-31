@@ -1753,7 +1753,7 @@ function yayaHair(){
  M(-2,-8);Q(1,15,12,20);Q(3,10,3,-13);shape('#321637');
 }
 
- return {begin,behind,top,collar,hips,bottomBack,bottomFront,limb,sole,faceTrim,crown,andreHair,yayaHair,iceHair,winterHair,winterLock};
+ const drawDropped=(ctx,w,x,y,ang,sc,sh,gl)=>{if(!w||w==='none')return;c=ctx;cfg=w==='scythe'?presets.yaya:w==='cyan_sword'?presets.aryasena:w==='crescent_staff'?presets.akane:presets.andre;solid=!!sh;glow=!!gl;aim=ang;nearHand[0]=0;nearHand[1]=0;floor=9999;roll=0;airborne=false;down=false;gripping=false;const s=sc||1;c.save();c.translate(x,y);c.scale(s,s);if(w==='cyan_sword'){sword(9999,false,1)}else if(w==='crescent_staff'){moonStaff(9999,false,1)}else{const k=w==='scythe';c.rotate(ang);shaft(k);c.translate(0,-205);if(k){blade()}else{orbit(false)}starHead(k);if(!k)orbit(true)}c.restore()};A._drawAstraWeapon=drawDropped;return {begin,behind,top,collar,hips,bottomBack,bottomFront,limb,sole,faceTrim,crown,andreHair,yayaHair,iceHair,winterHair,winterLock};
 }
 A.OutfitV2={slots,keys,presets,install,additions,frost,winter,armId,legId,gloved,fitHeight,fitWidth};
 })(window.AHO=window.AHO||{});
@@ -2772,6 +2772,7 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
 }
 A.SkinnedAdapterV2 = {
  render: renderFromSkeletonV2,
+ drawDroppedWeapon: (ctx, w, x, y, ang, sc, sh, gl) => A._drawAstraWeapon ? A._drawAstraWeapon(ctx, w, x, y, ang, sc, sh, gl) : false,
  createBodyState: A.createBodyState,
  mapOutfit: mapOutfit,
  resolveClipId: resolveClipId,

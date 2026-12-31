@@ -414,11 +414,17 @@
         state.beams.splice(i, 1);
         continue;
       }
+      const attacker = b.owner === 'p1' ? p1 : p2;
+      if (attacker && !attacker.dead && attacker.state === 'cast') {
+        const heroOrig = attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin);
+        const oPt = Rig.getBeamOrigin(attacker, heroOrig === 'eyes' ? 'eyes' : 'weapon');
+        b.x = oPt.x;
+        b.y = oPt.y;
+      }
       const growSpeed = 2800;
       b.length = Math.min(b.maxLength, b.length + growSpeed * dt);
 
       if (!b.hitDone && b.length > 80 && !engine.finished) {
-        const attacker = b.owner === 'p1' ? p1 : p2;
         const target = b.owner === 'p1' ? p2 : p1;
         const tc = Rig.getAnchor(target, 'center');
         const tr = Rig.getBounds(target).radius;

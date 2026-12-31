@@ -344,86 +344,32 @@
         }
       }
 
+      const PRESET_WEAPON = {
+        andre: 'star_staff',
+        yaya: 'scythe',
+        aryasena: 'cyan_sword',
+        akane: 'crescent_staff'
+      };
+
       function drawSkinnedDroppedWeapons(ctx, dropped, time) {
-        if (!dropped || !dropped.length) return;
+        if (!dropped || !dropped.length || !SkinnedV2 || !SkinnedV2.drawDroppedWeapon) return;
         const t = Number(time) || 0;
         const shadowOn = isSkinnedShadowActive();
         for (let i = 0; i < dropped.length; i++) {
           const d = dropped[i];
           const presetKey = d.side === 'p2' ? ui.p2Preset : ui.p1Preset;
-          const pal = TRAIL_COLORS[presetKey] || { core: '#f5c442', edge: '#a855f7' };
+          const wKey = PRESET_WEAPON[presetKey] || d.weapon || 'star_staff';
+          const owner = duel ? (d.side === 'p2' ? duel.p2 : duel.p1) : null;
+          const isFem = PRESET_SEX[presetKey] === 'female';
+          const wh = owner && owner.skel && owner.skel.worldHeight ? owner.skel.worldHeight : 165;
+          const neutralTorso = wh * (isFem ? 0.30 : 0.312);
+          const sc = SkinnedV2.BIND_TORSO > 0 ? neutralTorso / SkinnedV2.BIND_TORSO : 0.34;
           const bob = d.canPickup ? Math.sin(t * 6 + i) * 2.5 : 0;
-          ctx.save();
-          ctx.translate(d.x, d.y + bob);
-          ctx.rotate(d.angle || 0.14);
-
-          if (presetKey === 'yaya') {
-            // Scythe
-            ctx.strokeStyle = shadowOn ? '#0b0d14' : '#701a45';
-            ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(50, 0); ctx.stroke();
-            ctx.fillStyle = shadowOn ? '#0b0d14' : '#EC4899';
-            ctx.beginPath();
-            ctx.moveTo(52, 0);
-            ctx.quadraticCurveTo(40, -30, 8, -34);
-            ctx.quadraticCurveTo(30, -16, 44, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = shadowOn ? pal.edge : '#FFF5F8';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          } else if (presetKey === 'aryasena') {
-            // Cyan Sword
-            ctx.fillStyle = shadowOn ? '#0b0d14' : '#1e293b';
-            ctx.fillRect(-38, -3, 18, 6);
-            ctx.fillStyle = shadowOn ? '#0b0d14' : '#f5c442';
-            ctx.fillRect(-20, -11, 6, 22);
-            ctx.fillStyle = shadowOn ? '#0b0d14' : '#4FD7FF';
-            ctx.beginPath();
-            ctx.moveTo(-14, -5); ctx.lineTo(44, -3); ctx.lineTo(58, 0); ctx.lineTo(44, 3); ctx.lineTo(-14, 5);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = shadowOn ? pal.edge : '#F5F7FF';
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-          } else if (presetKey === 'akane') {
-            // Crescent Staff
-            ctx.strokeStyle = shadowOn ? '#0b0d14' : '#3b1523';
-            ctx.lineWidth = 3.8;
-            ctx.beginPath(); ctx.moveTo(-46, 0); ctx.lineTo(44, 0); ctx.stroke();
-            ctx.fillStyle = shadowOn ? '#0b0d14' : '#DF465F';
-            ctx.beginPath();
-            ctx.arc(50, 0, 14, -Math.PI * 0.78, Math.PI * 0.78, false);
-            ctx.arc(55, 0, 9.5, Math.PI * 0.72, -Math.PI * 0.72, true);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = shadowOn ? pal.edge : '#F0D9D2';
-            ctx.lineWidth = 1.4;
-            ctx.stroke();
-          } else {
-            // Andre Star Staff
-            ctx.strokeStyle = shadowOn ? '#0b0d14' : '#241b35';
-            ctx.lineWidth = 4;
-            ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(54, 0); ctx.stroke();
-            if (!shadowOn) {
-              ctx.strokeStyle = '#F9C251';
-              ctx.lineWidth = 1.5;
-              ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(54, 0); ctx.stroke();
-            }
-            ctx.fillStyle = shadowOn ? '#0b0d14' : '#F9C251';
-            ctx.beginPath();
-            ctx.moveTo(64, 0); ctx.lineTo(54, -9); ctx.lineTo(44, 0); ctx.lineTo(54, 9);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = shadowOn ? pal.edge : '#A855F7';
-            ctx.lineWidth = 1.5;
-            ctx.stroke();
-          }
-          ctx.restore();
+          SkinnedV2.drawDroppedWeapon(ctx, wKey, d.x, d.y + bob, d.angle || 0.14, sc, shadowOn, shadowOn);
         }
       }
 
-      function updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed) {
+      function updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed, hoverY) {
         const tr = vis.trail;
         const pal = TRAIL_COLORS[presetKey];
         if (!tr || !pal || isDisarmed) {
@@ -437,11 +383,13 @@
           resetTrailState(tr);
           return;
         }
+        const hOff = hoverY || 0;
         const maxY = EngineV2.FLOOR_Y + 4;
         const tx = tip.x;
-        const ty = tip.y > maxY ? maxY : tip.y;
+        const tyRaw = tip.y - hOff;
+        const ty = tyRaw > maxY ? maxY : tyRaw;
         const bxRaw = grip.x + (tip.x - grip.x) * 0.55;
-        const byRaw = grip.y + (tip.y - grip.y) * 0.55;
+        const byRaw = (grip.y - hOff) + (tyRaw - (grip.y - hOff)) * 0.55;
         const by = byRaw > maxY ? maxY : byRaw;
 
         const isActiveAtk = f.state === 'attack' && f.attack &&
@@ -540,9 +488,16 @@
           smear: WeapV2.createSmearTrail(),
           trail: createTrailState(),
           outfitScratch: {},
+          hoverY: 0,
           bodyState: SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null,
           resetSpring: true
         };
+      }
+
+      function getHoverOffset(side) {
+        if (ui.renderer !== 'skinned' || !SkinnedV2) return 0;
+        const v = side === 'p2' ? visuals.p2 : visuals.p1;
+        return (v && v.hoverY) ? v.hoverY : 0;
       }
 
       function resetBodyState(slot) {
@@ -550,6 +505,7 @@
         if (!v) return;
         v.bodyState = SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null;
         v.resetSpring = true;
+        v.hoverY = 0;
         resetTrailState(v.trail);
       }
 
@@ -619,14 +575,16 @@
             break;
           case 'cast': {
             const pal = SorceryV2.getElementPalette(ev.elem);
-            EffectsV2.spawnRing(fx, ev.x, ev.y, pal.mid, 6, 46, 0.24, 2.0);
-            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, pal.mid, 8, 190, false);
+            const cy = ev.y - getHoverOffset(ev.side);
+            EffectsV2.spawnRing(fx, ev.x, cy, pal.mid, 6, 46, 0.24, 2.0);
+            EffectsV2.spawnSparkBurst(fx, ev.x, cy, pal.mid, 8, 190, false);
             AudioV2.play('cast');
             break;
           }
           case 'beam': {
             const pal = SorceryV2.getElementPalette(ev.elem);
-            EffectsV2.spawnRing(fx, ev.x, ev.y, pal.core, 10, 78, 0.32, 2.6);
+            const by = ev.y - getHoverOffset(ev.side);
+            EffectsV2.spawnRing(fx, ev.x, by, pal.core, 10, 78, 0.32, 2.6);
             EffectsV2.addShake(fx, 7);
             AudioV2.play('beam');
             break;
@@ -799,6 +757,7 @@
           { f: duel.p1, v: visuals.p1 },
           { f: duel.p2, v: visuals.p2 }
         ];
+        const lerpK = dt > 0 ? Math.min(1, dt * 8.5) : 1;
         for (let i = 0; i < list.length; i++) {
           const f = list[i].f;
           const v = list[i].v;
@@ -807,6 +766,15 @@
           const dir = -f.facing;
           Skel.stepSpringChain(v.hair, sk.head.x + dir * sk.headR * 0.55, sk.head.y - sk.headR * 0.15, dt, { facing: f.facing, windX: dir * 24 - f.vx * 0.15, floorY: EngineV2.FLOOR_Y - 2 });
           Skel.stepSpringChain(v.cape, sk.neck.x + dir * 3, sk.neck.y + 4, dt, { facing: f.facing, windX: dir * 32 - f.vx * 0.2, floorY: EngineV2.FLOOR_Y - 2 });
+
+          const presetKey = f.side === 'p2' ? ui.p2Preset : ui.p1Preset;
+          const allowHover = ui.renderer === 'skinned' && presetKey === 'andre' &&
+            f.state !== 'knockdown' && f.state !== 'getup' && f.state !== 'ko' &&
+            !f.crouching && f.y >= EngineV2.FLOOR_Y - 2;
+          const phaseOffset = f.side === 'p2' ? 1.7 : 0;
+          const targetHover = allowHover ? (18 + Math.sin(duel.time * 3.8 + phaseOffset) * 4) : 0;
+          v.hoverY = (v.hoverY || 0) + (targetHover - (v.hoverY || 0)) * lerpK;
+          if (Math.abs(v.hoverY) < 0.05 && targetHover === 0) v.hoverY = 0;
         }
       }
 
@@ -925,12 +893,27 @@
             ? copyOutfitScratch(vis.outfitScratch, rawPreset, isDisarmed)
             : presetKey;
           const sex = PRESET_SEX[presetKey] || 'male';
+          const hoverY = vis.hoverY || 0;
 
-          updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed);
+          if (hoverY > 0.5) {
+            ctx.save();
+            ctx.globalAlpha = isSkinnedShadowActive() ? 0.24 : 0.34;
+            ctx.fillStyle = '#0b0d14';
+            ctx.beginPath();
+            ctx.ellipse(f.x, EngineV2.FLOOR_Y + 1, Math.max(12, 24 - hoverY * 0.25), 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
 
+          updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed, hoverY);
+
+          if (hoverY > 0.05) {
+            ctx.save();
+            ctx.translate(0, -hoverY);
+          }
           drewSkinned = SkinnedV2.render(ctx, f.skel, outfitCfg, {
             facing: f.facing,
-            groundY: EngineV2.FLOOR_Y,
+            groundY: EngineV2.FLOOR_Y + hoverY,
             clipId: f.clipId,
             phase: tNorm,
             time: duel.time,
@@ -945,6 +928,9 @@
             bodyState: vis.bodyState,
             resetSpring: Boolean(vis.resetSpring)
           });
+          if (hoverY > 0.05) {
+            ctx.restore();
+          }
           if (drewSkinned) {
             vis.resetSpring = false;
             WeapV2.clearSmearTrail(vis.smear);
@@ -1020,7 +1006,12 @@
         renderFighter(duel.p2, visuals.p2);
         if (duel.sorceryState) {
           EffectsV2.drawProjectiles(ctx, duel.sorceryState.projectiles, duel.time, EngineV2.FLOOR_Y);
-          EffectsV2.drawBeams(ctx, duel.sorceryState.beams, duel.sorceryState.beamStruggle, duel.time);
+          const beams = duel.sorceryState.beams;
+          if (beams && beams.length) {
+            for (let i = 0; i < beams.length; i++) beams[i].y -= getHoverOffset(beams[i].owner);
+            EffectsV2.drawBeams(ctx, beams, duel.sorceryState.beamStruggle, duel.time);
+            for (let i = 0; i < beams.length; i++) beams[i].y += getHoverOffset(beams[i].owner);
+          }
         }
         EffectsV2.drawWorldFx(ctx, fx);
         ctx.restore();

@@ -210,6 +210,7 @@
       hitstunTimer: 0,
       knockdownTimer: 0,
       getupTimer: 0,
+      castLockTimer: 0,
       comboStep: 0,
       comboResetTimer: 0,
       comboTaken: 0,
@@ -540,6 +541,9 @@
       f.sigCd = Math.max(0.95, this.Sorcery.SIG_CD / od.cd);
       f.guarding = false;
       f.attack = null;
+      f.vx *= 0.22;
+      f.state = 'cast';
+      f.castLockTimer = 0.28;
       f.facing = opp.x >= f.x ? 1 : -1;
       const res = this.Sorcery.spawnSig(this.sorceryState, f, opp, { rng: this.rng, pattern: o.pattern, elem: o.elem });
       f.stats.casts += 1;
@@ -560,6 +564,9 @@
       f.ultCd = Math.max(3.2, this.Sorcery.ULT_CD / od.cd);
       f.guarding = false;
       f.attack = null;
+      f.vx *= 0.14;
+      f.state = 'cast';
+      f.castLockTimer = 0.62;
       f.facing = opp.x >= f.x ? 1 : -1;
       const res = this.Sorcery.spawnUltBeam(this.sorceryState, f, opp, { elem: o.elem });
       f.stats.beams += 1;
@@ -1095,6 +1102,13 @@
         if (f.parryT <= 0) {
           f.state = 'neutral';
           this._setClip(f, f.clips.idle);
+        }
+      } else if (f.state === 'cast') {
+        f.vx *= Math.pow(0.04, dt);
+        f.castLockTimer = Math.max(0, (f.castLockTimer || 0) - dt);
+        this._setClip(f, f.clips.idle);
+        if (f.castLockTimer <= 0) {
+          f.state = 'neutral';
         }
       } else if (f.state === 'dash') {
         f.dashTimer -= dt;
