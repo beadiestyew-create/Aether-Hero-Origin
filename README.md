@@ -6,7 +6,7 @@ Game pertarungan 2D prosedural dengan animasi bela diri di atas rig Skeleton V2.
 - [`index.html`](index.html): menu utama.
 - [`arena-test-v2.html`](arena-test-v2.html): uji tarung Engine V2 dan AI.
 - [`pose-studio-v2.html`](pose-studio-v2.html): studio pose, klip, dan renderer Skinned V2.
-- [`Origin_SkinnedBody_Studio_v8.html`](Origin_SkinnedBody_Studio_v8.html): Astra Studio v8 (standalone).
+- [`Origin_SkinnedBody_Studio_v9_2.html`](Origin_SkinnedBody_Studio_v9_2.html): Astra Studio v9.2 (standalone).
 
 Aturan pengembangan ada di [`AGENTS.md`](AGENTS.md).
 

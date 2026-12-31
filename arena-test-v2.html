@@ -88,6 +88,8 @@
         <button type="button" class="ctrl-btn" data-preset="yaya"><span>Yaya</span></button>
         <button type="button" class="ctrl-btn" data-preset="aryasena"><span>Aryasena</span></button>
         <button type="button" class="ctrl-btn" data-preset="akane"><span>Akane</span></button>
+        <button type="button" class="ctrl-btn" data-preset="emperor"><span>Emperor</span></button>
+        <button type="button" class="ctrl-btn" data-preset="genderuwo"><span>Genderuwo</span></button>
       </div>
 
       <div class="ctrl-group" id="p2PresetGroup" style="flex-wrap: wrap;">
@@ -96,6 +98,8 @@
         <button type="button" class="ctrl-btn active" data-preset="yaya"><span>Yaya</span></button>
         <button type="button" class="ctrl-btn" data-preset="aryasena"><span>Aryasena</span></button>
         <button type="button" class="ctrl-btn" data-preset="akane"><span>Akane</span></button>
+        <button type="button" class="ctrl-btn" data-preset="emperor"><span>Emperor</span></button>
+        <button type="button" class="ctrl-btn" data-preset="genderuwo"><span>Genderuwo</span></button>
       </div>
 
       <div class="ctrl-group" id="shadowGroup" style="flex-wrap: wrap;">
@@ -160,7 +164,7 @@
       const WeapV2 = AHO.RenderWeaponsV2;
       const SkinnedV2 = AHO.SkinnedAdapterV2;
       const OutfitV2 = AHO.OutfitV2;
-      const PRESET_SEX = { andre: 'male', yaya: 'female', aryasena: 'male', akane: 'female' };
+      const PRESET_SEX = { andre: 'male', yaya: 'female', aryasena: 'male', akane: 'female', emperor: 'male', genderuwo: 'male' };
 
       const canvas = document.getElementById('arenaCanvas');
       const ctx = canvas.getContext('2d');
@@ -266,6 +270,8 @@
         dst.arms = src.arms;
         dst.legs = src.legs;
         dst.weapon = disarmed ? 'none' : src.weapon;
+        dst.rig = src.rig;
+        dst.flight = src.flight;
         return dst;
       }
 
@@ -348,7 +354,10 @@
         andre: 'star_staff',
         yaya: 'scythe',
         aryasena: 'cyan_sword',
-        akane: 'crescent_staff'
+        akane: 'crescent_staff',
+        // Preset tanpa senjata: senjata jatuh tidak digambar
+        emperor: 'none',
+        genderuwo: 'none'
       };
 
       function drawSkinnedDroppedWeapons(ctx, dropped, time) {
@@ -902,7 +911,7 @@
           drewSkinned = SkinnedV2.render(ctx, f.skel, outfitCfg, {
             facing: f.facing,
             groundY: EngineV2.FLOOR_Y,
-            flight: presetKey === 'andre',
+            flight: Boolean(rawPreset && rawPreset.flight && rawPreset.flight.enabled),
             clipId: f.clipId,
             phase: tNorm,
             time: duel.time,
