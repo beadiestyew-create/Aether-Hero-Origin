@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aether Hero: Origin</title>
+  <style>
+    :root {
+      --bg: #0b0e17;
+      --panel: #131826;
+      --border: #252f47;
+      --gold: #f6c94e;
+      --gold-dark: #c9971c;
+      --cyan: #4fd7ff;
+      --pink: #df465f;
+      --text: #f5f7ff;
+      --muted: #8a92a8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100dvh;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 20% 20%, rgba(79, 215, 255, 0.12), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(223, 70, 95, 0.12), transparent 45%),
+        linear-gradient(rgba(37, 47, 71, 0.25) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(37, 47, 71, 0.25) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .wrap {
+      width: 100%;
+      max-width: 460px;
+      background: rgba(19, 24, 38, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 24px 24px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      background: rgba(246, 201, 78, 0.12);
+      border: 1px solid rgba(246, 201, 78, 0.35);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: 30px;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+    }
+
+    h1 span {
+      color: var(--gold);
+    }
+
+    .sub {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 26px;
+    }
+
+    .menu {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      text-decoration: none;
+      padding: 15px 18px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: #1a2133;
+      color: var(--text);
+      transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn:hover {
+      border-color: var(--cyan);
+      background: #202940;
+    }
+
+    .btn-primary {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: #0b0e17;
+    }
+
+    .btn-primary:hover {
+      background: #ffd666;
+      border-color: #ffd666;
+    }
+
+    .btn-info {
+      text-align: left;
+    }
+
+    .btn-title {
+      font-size: 15px;
+      font-weight: 800;
+      display: block;
+    }
+
+    .btn-desc {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+      display: block;
+    }
+
+    .btn-primary .btn-desc {
+      color: #2b2410;
+      font-weight: 600;
+    }
+
+    .arrow {
+      font-size: 18px;
+      font-weight: 800;
+      opacity: 0.8;
+      margin-left: 12px;
+    }
+
+    .footer {
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid rgba(37, 47, 71, 0.7);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="badge">Build V2 · Engine &amp; Skinned</div>
+    <h1>AETHER HERO <span>ORIGIN</span></h1>
+    <p class="sub">2D Procedural Fighting Game · Pure Canvas</p>
+
+    <nav class="menu">
+      <a class="btn btn-primary" href="./arena-test-v2.html">
+        <span class="btn-info">
+          <span class="btn-title">Mainkan Arena V2</span>
+          <span class="btn-desc">Uji tarung Engine V2 &amp; AI</span>
+        </span>
+        <span class="arrow">→</span>
+      </a>
+
+      <a class="btn" href="./pose-studio-v2.html">
+        <span class="btn-info">
+          <span class="btn-title">Pose Studio V2</span>
+          <span class="btn-desc">Skinned V2 · 4 Hero · 27 Klip · Shadow Mode</span>
+        </span>
+        <span class="arrow">→</span>
+      </a>
+
+      <a class="btn" href="./Origin_SkinnedBody_Studio_v7.html">
+        <span class="btn-info">
+          <span class="btn-title">Astra Studio v7</span>
+          <span class="btn-desc">Mix-and-Match 9 Slot · Spin 180 · Salto</span>
+        </span>
+        <span class="arrow">→</span>
+      </a>
+    </nav>
+
+    <div class="footer">
+      <span>Andre · Yaya · Aryasena · Akane</span>
+      <span>v2.0-dev</span>
+    </div>
+  </main>
+</body>
+</html>
