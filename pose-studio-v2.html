@@ -557,7 +557,8 @@
       }
 
       function drawGridAndGuides(floorY, viewW, viewH) {
-        const isShadow = state.theme === 'shadow';
+        const isSkinnedShadow = state.renderSource === 'skinned_v2' && state.skinnedShadow;
+        const isShadow = state.theme === 'shadow' || isSkinnedShadow;
         if (isShadow) {
           ctx.save();
           ctx.fillStyle = '#d9cfc1';
@@ -565,28 +566,34 @@
           ctx.restore();
         }
 
-        const step = 32;
-        ctx.save();
-        ctx.strokeStyle = isShadow ? 'rgba(30, 41, 59, 0.10)' : 'rgba(148, 179, 232, 0.06)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = 0; x <= viewW; x += step) {
-          ctx.moveTo(x + 0.5, 0);
-          ctx.lineTo(x + 0.5, viewH);
+        if (!isSkinnedShadow) {
+          const step = 32;
+          ctx.save();
+          ctx.strokeStyle = isShadow ? 'rgba(30, 41, 59, 0.10)' : 'rgba(148, 179, 232, 0.06)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let x = 0; x <= viewW; x += step) {
+            ctx.moveTo(x + 0.5, 0);
+            ctx.lineTo(x + 0.5, viewH);
+          }
+          for (let y = floorY % step; y <= viewH; y += step) {
+            ctx.moveTo(0, y + 0.5);
+            ctx.lineTo(viewW, y + 0.5);
+          }
+          ctx.stroke();
+          ctx.restore();
         }
-        for (let y = floorY % step; y <= viewH; y += step) {
-          ctx.moveTo(0, y + 0.5);
-          ctx.lineTo(viewW, y + 0.5);
-        }
-        ctx.stroke();
-        ctx.restore();
 
         // Floor surface
         ctx.save();
-        ctx.fillStyle = isShadow ? 'rgba(168, 152, 130, 0.52)' : 'rgba(10, 18, 36, 0.72)';
+        ctx.fillStyle = isSkinnedShadow
+          ? 'rgba(168, 152, 130, 0.30)'
+          : (isShadow ? 'rgba(168, 152, 130, 0.52)' : 'rgba(10, 18, 36, 0.72)');
         ctx.fillRect(0, floorY, viewW, viewH - floorY);
-        ctx.strokeStyle = isShadow ? 'rgba(130, 96, 36, 0.80)' : 'rgba(245, 196, 66, 0.72)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = isSkinnedShadow
+          ? '#8f8578'
+          : (isShadow ? 'rgba(130, 96, 36, 0.80)' : 'rgba(245, 196, 66, 0.72)');
+        ctx.lineWidth = isSkinnedShadow ? 1.5 : 2;
         ctx.beginPath();
         ctx.moveTo(0, floorY + 0.5);
         ctx.lineTo(viewW, floorY + 0.5);
@@ -910,7 +917,13 @@
         }
 
         // Render (with optional camera zoom/pan for close-up inspection)
-        ctx.clearRect(0, 0, state.viewW, state.viewH);
+        const isSkinnedShadow = src === 'skinned_v2' && state.skinnedShadow;
+        if (isSkinnedShadow) {
+          ctx.fillStyle = '#d9cfc1';
+          ctx.fillRect(0, 0, state.viewW, state.viewH);
+        } else {
+          ctx.clearRect(0, 0, state.viewW, state.viewH);
+        }
         const zoom = state.camZoom || 1;
         const focusY = state.viewH * (state.camFocusY != null ? state.camFocusY : 0.48);
 
@@ -1052,7 +1065,7 @@
           } else if (state.renderMode === 'combo' && !drewCutout) {
             ctx.save();
             ctx.globalAlpha = 0.72;
-            drawSkeletonDebug(item.actor, item.label);
+            drawSkeletonDebug(item.actor, drewSkinned ? null : item.label);
             ctx.restore();
           }
         }

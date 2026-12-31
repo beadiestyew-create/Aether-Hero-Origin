@@ -2724,6 +2724,16 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
  setJ(20, skel.elbowF.x, skel.elbowF.y);
  setJ(21, skel.wristF.x, skel.wristF.y);
  const cfg = mapOutfit(outfitConfig);
+ let weaponAngle = Number.isFinite(o.weaponAngle) ? o.weaponAngle : undefined;
+ if (weaponAngle === undefined) {
+  const grip = validPt(skel.weaponGripF) ? skel.weaponGripF : skel.wristF;
+  const tip = validPt(skel.weaponTipF) ? skel.weaponTipF : skel.weaponTip;
+  if (validPt(grip) && validPt(tip)) {
+   const wdx = (tip.x - grip.x) * facing;
+   const wdy = tip.y - grip.y;
+   if (Math.hypot(wdx, wdy) > 1) weaponAngle = Math.atan2(wdx, -wdy);
+  }
+ }
  const bindOpt = {
   sex: sex,
   facing: facing,
@@ -2741,6 +2751,7 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
   deltaTime: Number.isFinite(o.deltaTime) ? o.deltaTime : 0,
   velocityX: Number.isFinite(o.velocityX) ? o.velocityX : 0,
   clipId: resolveClipId(o.clipId),
+  weaponAngle: weaponAngle,
   bodyState: o.bodyState,
   resetSpring: !!o.resetSpring,
   debugSkeleton: !!o.debugSkeleton,
