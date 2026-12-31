@@ -488,7 +488,6 @@
           smear: WeapV2.createSmearTrail(),
           trail: createTrailState(),
           outfitScratch: {},
-          hoverY: 0,
           bodyState: SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null,
           resetSpring: true
         };
@@ -497,7 +496,8 @@
       function getHoverOffset(side) {
         if (ui.renderer !== 'skinned' || !SkinnedV2) return 0;
         const v = side === 'p2' ? visuals.p2 : visuals.p1;
-        return (v && v.hoverY) ? v.hoverY : 0;
+        const bs = v && v.bodyState;
+        return (bs && Number.isFinite(bs.hoverY)) ? bs.hoverY : 0;
       }
 
       function resetBodyState(slot) {
@@ -505,7 +505,6 @@
         if (!v) return;
         v.bodyState = SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null;
         v.resetSpring = true;
-        v.hoverY = 0;
         resetTrailState(v.trail);
       }
 
@@ -575,7 +574,17 @@
             break;
           case 'cast': {
             const pal = SorceryV2.getElementPalette(ev.elem);
-            const cy = ev.y - getHoverOffset(ev.side);
+            const hOff = getHoverOffset(ev.side);
+            const cy = ev.y - hOff;
+            if (hOff && duel && duel.sorceryState && duel.sorceryState.projectiles) {
+              const ps = duel.sorceryState.projectiles;
+              for (let i = ps.length - 1; i >= 0; i--) {
+                const pr = ps[i];
+                if (pr.owner === ev.side && pr.life === pr.maxLife && pr.pattern !== 'G1' && pr.pattern !== 'L1') {
+                  pr.y -= hOff;
+                }
+              }
+            }
             EffectsV2.spawnRing(fx, ev.x, cy, pal.mid, 6, 46, 0.24, 2.0);
             EffectsV2.spawnSparkBurst(fx, ev.x, cy, pal.mid, 8, 190, false);
             AudioV2.play('cast');
@@ -767,14 +776,7 @@
           Skel.stepSpringChain(v.hair, sk.head.x + dir * sk.headR * 0.55, sk.head.y - sk.headR * 0.15, dt, { facing: f.facing, windX: dir * 24 - f.vx * 0.15, floorY: EngineV2.FLOOR_Y - 2 });
           Skel.stepSpringChain(v.cape, sk.neck.x + dir * 3, sk.neck.y + 4, dt, { facing: f.facing, windX: dir * 32 - f.vx * 0.2, floorY: EngineV2.FLOOR_Y - 2 });
 
-          const presetKey = f.side === 'p2' ? ui.p2Preset : ui.p1Preset;
-          const allowHover = ui.renderer === 'skinned' && presetKey === 'andre' &&
-            f.state !== 'knockdown' && f.state !== 'getup' && f.state !== 'ko' &&
-            !f.crouching && f.y >= EngineV2.FLOOR_Y - 2;
-          const phaseOffset = f.side === 'p2' ? 1.7 : 0;
-          const targetHover = allowHover ? (18 + Math.sin(duel.time * 3.8 + phaseOffset) * 4) : 0;
-          v.hoverY = (v.hoverY || 0) + (targetHover - (v.hoverY || 0)) * lerpK;
-          if (Math.abs(v.hoverY) < 0.05 && targetHover === 0) v.hoverY = 0;
+          // Hover dikendalikan langsung oleh sistem flight modular Astra v8.
         }
       }
 
@@ -893,27 +895,14 @@
             ? copyOutfitScratch(vis.outfitScratch, rawPreset, isDisarmed)
             : presetKey;
           const sex = PRESET_SEX[presetKey] || 'male';
-          const hoverY = vis.hoverY || 0;
-
-          if (hoverY > 0.5) {
-            ctx.save();
-            ctx.globalAlpha = isSkinnedShadowActive() ? 0.24 : 0.34;
-            ctx.fillStyle = '#0b0d14';
-            ctx.beginPath();
-            ctx.ellipse(f.x, EngineV2.FLOOR_Y + 1, Math.max(12, 24 - hoverY * 0.25), 5, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
+          const hoverY = getHoverOffset(f.side);
 
           updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed, hoverY);
 
-          if (hoverY > 0.05) {
-            ctx.save();
-            ctx.translate(0, -hoverY);
-          }
           drewSkinned = SkinnedV2.render(ctx, f.skel, outfitCfg, {
             facing: f.facing,
-            groundY: EngineV2.FLOOR_Y + hoverY,
+            groundY: EngineV2.FLOOR_Y,
+            flight: presetKey === 'andre',
             clipId: f.clipId,
             phase: tNorm,
             time: duel.time,
@@ -928,9 +917,6 @@
             bodyState: vis.bodyState,
             resetSpring: Boolean(vis.resetSpring)
           });
-          if (hoverY > 0.05) {
-            ctx.restore();
-          }
           if (drewSkinned) {
             vis.resetSpring = false;
             WeapV2.clearSmearTrail(vis.smear);

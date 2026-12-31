@@ -14,7 +14,7 @@ const slots={
 };
 const keys=Object.keys(slots);
 function outfit(hair,headgear,neckwear,torsoTop,outerBack,bottom,arms,legs,weapon){
- return {hair,headgear,neckwear,torsoTop,outerBack,bottom,arms,legs,weapon};
+ return {hair,headgear,neckwear,torsoTop,outerBack,bottom,arms,legs,weapon,flight:{enabled:false}};
 }
 const presets={
  polos:outfit('botak','none','none','none','none','none','none','none','none'),
@@ -24,6 +24,7 @@ const presets={
  aryasena:outfit('aryasena','none','aryasena_scarf','aryasena_vest','aryasena_cloak','aryasena_tails','aryasena','aryasena','cyan_sword'),
  akane:outfit('akane','akane_ears','akane_ribbon','akane_dress','akane_bow','akane_skirt','akane','akane','crescent_staff')
 };
+presets.andre.flight={enabled:true,height:34,bobAmp:5,bobSpeed:3.4,aura:'ring',accent:'#F9C251'};
 // ID tombol pendek. ID bagian lengkap juga diterima dari SkeletonV2.
 // Nilai eksplisit "none" mengalahkan limbs. Konfigurasi pemanggil tidak diubah.
 function partId(id,arm){
@@ -51,9 +52,9 @@ const additions={
  arms:partChoices,legs:partChoices,weapon:['none','Tanpa','star_staff','Star','scythe','Scythe','cyan_sword','Sword','crescent_staff','Moon']
 };
 const winter={plum:'#1E1722',crimson:'#9E1228',blush:'#DF465F',fur:'#F0D9D2',gold:'#EEA854',lilac:'#917794'};
-const earHeight=new Float32Array([695,678,538,749,716,276,679,975]);
-const earWidth=new Float32Array([475,518,530,814,716,975,810,1020]);
-const ribbonWidth=new Float32Array([580,652,740,811,795,895,822,1020]);
+const earHeight=new Float32Array([695,678,538,749,716,276,679,975,756,685]);
+const earWidth=new Float32Array([475,518,530,814,716,975,810,1020,540,855]);
+const ribbonWidth=new Float32Array([580,652,740,811,795,895,822,1020,628,940]);
 function fitHeight(set,id){return set.headgear==='akane_ears'?earHeight[id]:0}
 function fitWidth(set,id){
  return Math.max(set.headgear==='akane_ears'?earWidth[id]:0,set.outerBack==='akane_bow'||set.hair==='akane'?ribbonWidth[id]:0);
@@ -82,7 +83,7 @@ function install(api){
   return m;
  }
  let c,model,female,solid,style,cfg,wave,lag,flap,motion,swish,down,floor,glow,rig;
- let roll=0,airLag=0,gripping=false,airborne=false,arms='none',legs='none',armedSlot=false;
+ let roll=0,airLag=0,gripping=false,airborne=false,arms='none',legs='none',armedSlot=false,draft=0;
  function makePanels(girl){
   const d=bodies[girl?1:0],m=d.core;
   // Panel tepi memakai vertex dan bobot yang sama dengan tubuh.
@@ -136,7 +137,7 @@ function install(api){
   c.save();c.translate(poseXY[10],poseXY[11]);c.rotate(theta);
   if(female){c.translate(0,5);c.scale(.954,1)}
   c.translate(down?-29:-36,-8);
-  c.rotate((down?2.896:.035)+.13*lag+.045*flap-.21*motion-.52*airLag);
+  c.rotate((down?2.896:.035)+.13*lag+.045*flap-.21*motion-.52*airLag+.79*draft);
   M(5,1);Q(-8,-15,-32,3);Q(-19,-1,-14,1);
   B(-44,3,-58,29,-56,54);Q(-53,41,-44,35);
   Q(-49,50,-38,71);Q(-40,57,-32,49);
@@ -257,7 +258,7 @@ function install(api){
  function iceCloak(){
   const x=poseXY[6]-mat[12]*19,y=poseXY[7]-mat[13]*19-5;
   capeLimit=floor-y-4.3;
-  const theta=roll-.43*airLag;
+  const theta=roll-.43*airLag+.91*draft;
   capeCos=cos(theta);capeSin=sin(theta);
   capeStretch=down?1:Math.min(1,Math.max(0,capeLimit)/307);
   c.save();c.translate(x,y);
@@ -462,9 +463,8 @@ function install(api){
  // Sudut dalam radian, diukur searah jarum jam dari arah atas.
  const offsets=new F([-.11,-.194,-.276,.14,0,-.027,-.052,-.136]);
  const fallback=new F([.24,1.048,1.22,5.33,.51,1.5828,1.65,.96]);
- function setGripPose(o,moon){
+ function setGripPose(o,moon,id){
   const gripDistance=moon?82:44;
-  const id=o.clipId;
   if(!Number.isFinite(o.weaponAngle)&&!A.weaponAngle&&id>=0&&id<8)aim=fallback[id];
   aim+=(moon?moonOffsets[id]:offsets[id])||0;
   if(down&&!Number.isFinite(o.weaponAngle))aim=PI*.5-.018;
@@ -687,7 +687,7 @@ function install(api){
  function longHair(){
   const x=poseXY[10]-20*mat[16]+27*mat[17],y=poseXY[11]-20*mat[17]-27*mat[16];
   const swing=11*lag+6*flap-20*motion;
-  c.save();hangingAt(x,y,roll-.48*airLag,1);
+  c.save();hangingAt(x,y,roll-.48*airLag+1.08*draft,1);
   if(down){
    capeM(-32,1);capeB(-82,-37,-130,13,-180,7);capeQ(-147,26,-90,19);
    capeQ(-132,33,-175,29);capeB(-128,51,-32,39,22,22);capeL(12,-16);
@@ -810,7 +810,7 @@ function install(api){
   const x=shell[0]-14*mat[0],y=down?Math.min(floor-25,shell[1]-29):shell[1]-14*mat[1];
   const waveX=15*lag-23*motion+4*flap;
   const h=down?1:Math.max(.18,Math.min(1,(floor-y-4.5)/198));
-  c.save();hangingAt(x,y,roll-.45*airLag,h);
+  c.save();hangingAt(x,y,roll-.45*airLag+.83*draft,h);
   if(down){
    capeM(-25,3);capeB(19,-32,81,-8,154,-9);
    capeL(130,0);capeL(159,14);capeQ(63,24,-25,7);
@@ -1018,7 +1018,7 @@ function install(api){
   c.restore();
  }
 
- function begin(ctx,config,o,girl,isShadow,palette,body,rotation){
+ function begin(ctx,config,o,girl,isShadow,palette,body,rotation,worldFloor,lift,clock,id){
   c=ctx;female=girl;solid=isShadow;style=palette;model=body;rig=cloth[girl?1:0];
   cfg=config||presets.polos;glow=!!o.shadowEyes;
   arms=armId(cfg);legs=legId(cfg);
@@ -1031,18 +1031,23 @@ function install(api){
   swish=.67*lag+.21*flap-.38*motion;
   roll=rotation;
   airborne=Math.abs(roll)>.00001&&Math.abs(roll-TAU)>.00001;
-  gripping=o.clipId===2;
+  gripping=id===2;
   airLag=airborne?sin(roll*.5):0;
-  floor=Number.isFinite(o.groundY)?o.groundY:Math.max(poseXY[19],poseXY[35])+8;
+  floor=worldFloor;
   const pelvisH=floor-poseXY[1],neckH=floor-poseXY[9];
   const hasGround=Number.isFinite(o.groundY);
   const bodyH=Math.max(pelvisH,neckH);
   const nearFloor=!hasGround||bodyH<118;
   down=!airborne&&mat[1]<-.88&&nearFloor;
   if(down&&!hasGround)floor=poseXY[1]+50;
+  draft=id===9?(o.fxWeight??1):0;
+  if(lift>.2){
+   lag+=.36*lift*sin(clock*4.2);flap+=.44*lift*sin(clock*6.2);
+   swish+=.42*lift*sin(clock*4.2-.6);motion+=.23*lift+.47*draft;
+  }
   aim=Number.isFinite(o.weaponAngle)?o.weaponAngle:
-    Number.isInteger(o.clipId)&&A.weaponAngle?A.weaponAngle(o.clipId,o.phase||0):
-    down?PI*.5:.31+.15*atan2(poseXY[43]-poseXY[41],poseXY[42]-poseXY[40]);
+    o.clipId!=null&&id>=0&&A.weaponAngle?A.weaponAngle(id,o.phase||0):
+    id===8||id===9?A.Flight.angle(id,o.phase||0):down?PI*.5:.31+.15*atan2(poseXY[43]-poseXY[41],poseXY[42]-poseXY[40]);
   if(down){
    const flatAim=PI*.5+.012;
    if(Number.isFinite(o.weaponAngle)&&hasGround){
@@ -1050,7 +1055,7 @@ function install(api){
     aim+=atan2(sin(flatAim-aim),cos(flatAim-aim))*flatT;
    }else aim=flatAim;
   }
-  if(cfg.weapon==='cyan_sword'||cfg.weapon==='crescent_staff')setGripPose(o,cfg.weapon==='crescent_staff');
+  if(cfg.weapon==='cyan_sword'||cfg.weapon==='crescent_staff')setGripPose(o,cfg.weapon==='crescent_staff',id);
   if(airborne)aim+=roll;
  }
  function emblem(src,colour,shade,shine,edge){
@@ -1118,7 +1123,7 @@ function install(api){
   const x=poseXY[6]-mat[12]*12,y=poseXY[7]-mat[13]*12;
   capeLimit=floor-y-4; // sisakan ruang untuk ketebalan garis
   capeStretch=down?1:Math.min(298+6*wave,Math.max(0,capeLimit)*.965)/303;
-  const theta=roll-.48*airLag;
+  const theta=roll-.48*airLag+.88*draft;
   capeCos=cos(theta);capeSin=sin(theta);
   const drift=swish*20-23*motion;
   c.save();c.translate(x,y);
@@ -1513,7 +1518,7 @@ function install(api){
   if(cfg.weapon==='cyan_sword'){sword(h,glove,z);return}
   if(cfg.weapon==='crescent_staff'){moonStaff(h,glove,z);return}
   let pitch=aim;
-  if(h<295&&!airborne&&!down){
+  if(h<295&&!airborne&&!down&&!draft){
    const minAngle=Math.acos(Math.min(1,Math.max(0,h-3)/239));
    const reach=Math.asin(Math.min(1,Math.max(0,h-80)/205));
    let maxAngle=level+reach+Math.max(0,h-281)*.13;
@@ -1664,7 +1669,7 @@ function ponytail(){
  c.save();c.translate(poseXY[10],poseXY[11]);c.rotate(theta);
  c.translate(down?-26:-35,-47);
  if(down)c.rotate(2.86+.022*lag);
- else c.rotate(.098*lag+.030*flap-.205*motion-.50*airLag);
+ else c.rotate(.098*lag+.030*flap-.205*motion-.50*airLag+.86*draft);
  M(5,7);B(-12,20,-5,49,-26,81);Q(-20,65,-23,59);
  B(-29,87,-50,108,-65,113);Q(-54,97,-53,84);
  B(-66,108,-85,119,-103,124);B(-88,109,-88,92,-86,81);
@@ -1916,7 +1921,7 @@ function transforms(){
 }
 // Pegas per aktor. Indeks 0..3 berisi offset dan laju, 4..7 riwayat spineUpper.
 // Alokasikan satu kali saat membuat aktor. deltaTime dinyatakan dalam detik simulasi.
-function createBodyState(){return new F(9)}
+function createBodyState(){return new F(13)}
 const defaultSpring=createBodyState();
 let springX=0,springY=0,expression='focus',inFlight=false;
 function springStep(o,cfg){
@@ -1925,7 +1930,7 @@ function springStep(o,cfg){
  const s=o.bodyState||defaultSpring,x=poseXY[6],y=poseXY[7];
  const dt=Number.isFinite(o.deltaTime)?o.deltaTime:0;
  if(!s[8]||dt<0||dt>.125||o.resetSpring){
-  s.fill(0);s[4]=x;s[5]=y;s[8]=1;return;
+  s.fill(0,0,9);s[4]=x;s[5]=y;s[8]=1;return;
  }
  if(dt>0){
   const vx=(x-s[4])/dt,vy=(y-s[5])/dt;
@@ -2544,20 +2549,106 @@ function smear(o,cfg,id,t,yaw,front){
   crescent(x,y,r+5,r+5,0,roll+.32,-3.74*power,12*power,a,edge);
  }
 }
+// Penerbangan dalam unit bind. bodyState[9..12] = blend, jam, siap, elevasi.
+// Semua pergeseran terjadi pada poseXY, sehingga lantai dunia tidak bergeser.
+let flightBlend=0,airTime=0,hoverY=0;
+function airLeg(j,k,front){
+ const p=poseXY;
+ let x=p[j],y=p[j+1];
+ for(let i=2;i<=8;i+=2){
+  const a=j+i,u=p[a],v=p[a+1],dx=u-x,dy=v-y;
+  const r=k*(i===2?(front?-.185:.026):i===4?(front?-.048:.063):front?.34:.36);
+  p[a]=p[a-2]+dx*cos(r)-dy*sin(r);p[a+1]=p[a-1]+dx*sin(r)+dy*cos(r);
+  x=u;y=v;
+ }
+}
+function airAccent(cfg,p){
+ const w=cfg.weapon;
+ return w==='scythe'?'#EC4899':w==='cyan_sword'?frost.cyan:w==='crescent_staff'?winter.blush:w==='star_staff'?'#F9C251':
+  p.accent||(cfg.hair==='yaya'?'#EC4899':cfg.hair==='aryasena'?frost.cyan:cfg.hair==='akane'?winter.blush:'#F9C251');
+}
+function airFloor(o,x,y,aura,accent){
+ const h=Math.min(1,Math.max(0,hoverY/100)),k=flightBlend,ink=solid?'#0b0d14':accent;
+ c.save();c.globalAlpha=(.30-.12*h)*k;
+ c.beginPath();c.ellipse(x,y,98-28*h,10-3*h,0,0,TAU);fill(solid?'#222836':'#050912');c.restore();
+ if(aura!==true&&aura!=='ring'&&aura!=='on'&&aura!=='On')return;
+ const cy=y-Math.max(0,hoverY)*.5,r=(106+5*sin(airTime*2))*k;
+ c.beginPath();c.ellipse(x,cy,r,r*.102,-.046,0,TAU);line(ink,solid?3.8:2.3);
+ if(solid&&o.shadowEyes)line(accent,1.25);
+ for(let i=0;i<3;i++){
+  const t=(airTime*.49+i/3)-Math.floor(airTime*.49+i/3),u=x+r*(i===0?-.82:i===1?.15:.88),v=cy-(t*67+3)*k;
+  const d=8*k*sin(PI*t);
+  M(u,v-d);L(u+d*.46,v);L(u,v+d);L(u-d*.46,v);shape(ink,solid&&o.shadowEyes?accent:null,1);
+ }
+}
+function flightStep(o,cfg,id){
+ const f=o.flight,p=cfg.flight||NONE,b=typeof f==='object'&&f?f:NONE;
+ const active=typeof f==='boolean'?f:b.active??(b.blend!==undefined||p.enabled);
+ const special=id===8||id===9,damp=id===2||id===5||id===7;
+ const target=special?1:damp||!active?0:Math.min(1,Math.max(0,b.blend??1));
+ const s=o.bodyState&&o.bodyState.length>=13?o.bodyState:null,dt=o.deltaTime>0?o.deltaTime:0;
+ const speed=b.bobSpeed??p.bobSpeed??3.4;
+ flightBlend=s&&s[11]&&dt&&!special?target+(s[9]-target)*Math.exp(-dt*(damp?40:15)):target;
+ if(Math.abs(target-flightBlend)<.002)flightBlend=target;
+ airTime=Number.isFinite(o.time)?o.time:s&&s[11]&&Number.isFinite(o.deltaTime)?s[10]+dt:(o.phase||0)*TAU/(speed||1);
+ hoverY=((b.height??p.height??34)+sin(airTime*speed)*(b.bobAmp??p.bobAmp??5))*flightBlend;
+ if(s){s[9]=flightBlend;s[10]=airTime;s[11]=1;s[12]=hoverY}
+ const floor=Number.isFinite(o.groundY)?o.groundY:id===5?poseXY[1]+50:special?0:Math.max(poseXY[19],poseXY[35])+8;
+ if(flightBlend>.01&&o.palette!=='focus'&&o.palette!=='inactive')airFloor(o,poseXY[0],floor,b.aura??p.aura??'ring',b.accent||airAccent(cfg,p));
+ if(flightBlend>.05&&b.poseOverride!==false&&(id===0||id===1||id===4)){
+  const k=flightBlend*(o.fxWeight??1);airLeg(12,k,true);airLeg(28,k,false);
+ }
+ if(hoverY)for(let i=1;i<44;i+=2)poseXY[i]-=hoverY;
+ return floor;
+}
+// Pose mandiri. Angka sudut anggota tubuh diukur dari sumbu vertikal.
+function airBone(p,j,a,l){p[j]=p[j-2]+sin(a)*l;p[j+1]=p[j-1]+cos(a)*l}
+function airPose(p,sex,id,t,facing,armed){
+ const dash=id===9,g=sex==='female',u=sin(TAU*t),v=cos(TAU*t),r=PI/180;
+ const tilt=dash?35-3*v:-4+1.6*u,shoulder=dash?34-2*v:3+u;
+ p[0]=dash?-18-34*v:-8+3*u;p[1]=dash?-257+13*u:-344+2*v;
+ airBone(p,2,tilt*r,-48);airBone(p,4,(tilt-2)*r,-48);airBone(p,6,(tilt+2)*r,-46);
+ airBone(p,8,shoulder*r,-32);airBone(p,10,(dash?9:2+u)*r,-33);
+ for(let j=12;j<=28;j+=16){
+  const far=j===12,d=far?8:-8,a=shoulder*r,s=far?(g?14:17):(g?-8:-10),y=g?2:-4;
+  p[j]=p[0]+d*cos(tilt*r);p[j+1]=p[1]+d*sin(tilt*r);
+  airBone(p,j+2,((dash?far?-31:-58:far?55:-6)+3*u)*r,148);
+  airBone(p,j+4,((dash?far?-73:-78:far?-12:-34)+3*v)*r,146);
+  const toe=(dash?134:far?49:65)*r;
+  p[j+6]=p[j+4]+38*cos(toe)-16*sin(toe);p[j+7]=p[j+5]+38*sin(toe)+16*cos(toe);
+  p[j+8]=p[j+6]+25*cos(toe);p[j+9]=p[j+7]+25*sin(toe);
+  p[j+10]=p[6]+s*cos(a)-y*sin(a);p[j+11]=p[7]+s*sin(a)+y*cos(a);
+  airBone(p,j+12,((dash?far?81:-86:far?13:armed?32:-26)+3*u)*r,g?96:101);
+  airBone(p,j+14,((dash?far?116:-48:far?52:armed?90:15)+3*v)*r,g?85:90);
+ }
+ if(facing===-1)for(let i=0;i<44;i+=2)p[i]=-p[i];
+ return p;
+}
+function airAngle(id,t){return id===9?-1.27+.062*sin(TAU*t):.052+.024*sin(TAU*t)}
+function airControls(f,mode,aura){f.active=mode<0?undefined:!!mode;f.aura=aura?'ring':false}
+function margin(id,mode,m,f){
+ return id===2||id===5||id===7||mode===0&&id<8?0:id>=8||mode===1||m&&m.flight?.enabled||f&&f.flight?.enabled?40:0;
+}
+A.Flight={margin,pose:airPose,angle:airAngle,controls:airControls,
+ ids:{idle_stance:0,guard_hold:1,crouch_hold:2,kick_snap:3,overhead_swing:4,knockdown:5,spin_slash:6,salto_flip:7,float_idle:8,fly_dash:9},
+ clips:['float_idle','fly_dash'],labels:['Float','Fly Dash'],duration:[1.30,.75]};
 /**
  * AHO.bindEngine(ctx, joints, outfitConfig, opt)
  * outfitConfig = AHO.OutfitV2.presets.andre atau objek berisi nama-nama
  * slot dari AHO.OutfitV2.slots. arms dan legs dapat dipilih terpisah.
  * limbs versi terdahulu mengisi hanya slot yang belum ditentukan.
  * Properti yang tidak disertakan dianggap kosong.
+ * opt.flight = boolean atau {active, blend, height, bobAmp, bobSpeed, aura,
+ * accent, poseOverride}. Tanpa override, gunakan outfitConfig.flight.enabled.
+ * Waktu dalam detik. Buat bodyState terpisah per aktor untuk interpolasi.
  * opt.spinYaw dalam radian memendekkan proyeksi terhadap pelvis, default 0.
  * opt.flipRoll adalah sudut salto yang sudah diterapkan ke joints, untuk aksesori.
  * opt.smear = true, opt.expression = 'auto' | 'focus' | 'shout' | 'hurt'.
  * Buat opt.bodyState = AHO.createBodyState() sekali per karakter, lalu kirim
  * opt.deltaTime dalam detik, 0 ketika dijeda. opt.resetSpring mereset riwayat.
- * Slot weapon menerima none, star_staff atau scythe. opt.weaponAngle dalam
+ * Slot weapon mengikuti AHO.OutfitV2.slots.weapon. opt.weaponAngle dalam
  * radian searah jarum jam dari atas, di ruang model sebelum pencerminan.
- * opt.clipId menerima indeks klip contoh untuk sudut genggaman otomatis.
+ * opt.clipId menerima indeks atau nama klip contoh untuk sudut genggaman otomatis.
  * opt.phase = waktu klip 0..1, atau opt.time dalam detik. opt.velocityX dalam
  * unit bind per detik, opt.groundY dalam unit bind. opt.shadowEyes = true
  * mengaktifkan kilatan mata. Panggilan v2 (ctx, joints, opt) tetap didukung.
@@ -2597,13 +2688,14 @@ function bindEngine(ctx,joints,outfitConfig,opt){
   if(!Number.isFinite(poseXY[k])||!Number.isFinite(poseXY[k+1]))return false;
  }
  c.save();c.scale(face*scale,scale);c.lineJoin='round';c.lineCap='round';
- const id=o.clipId,t=o.phase||0;
+ const id=typeof o.clipId==='string'?(A.Flight.ids[o.clipId]??-1):(o.clipId??0);
+ const t=o.phase||0,worldFloor=flightStep(o,cfg,id);
  const q=cos(Number.isFinite(o.spinYaw)?o.spinYaw:0);
  const sx=(q<0?-1:1)*Math.max(.14,Math.abs(q));
  expression=selectFace(o,id,t);
  const rotation=Number.isFinite(o.flipRoll)?o.flipRoll:id===7?TAU*smooth(t,.2,.84):0;
  inFlight=Math.abs(rotation)>.00001&&Math.abs(rotation-TAU)>.00001;
- transforms();springStep(o,cfg);clothes.begin(ctx,cfg,o,female,solid,style,data,rotation);
+ transforms();springStep(o,cfg);clothes.begin(ctx,cfg,o,female,solid,style,data,rotation,worldFloor,flightBlend,airTime,id);
  smear(o,cfg,id,t,sx,false);
  c.save();c.translate(poseXY[0],0);c.scale(sx,1);c.translate(-poseXY[0],0);
  const thickness=o.smear===false||o.smear===0||(id!==6&&Math.abs(sx)>=.48)?0:1-smooth(Math.abs(sx),.14,.56);
@@ -2639,7 +2731,7 @@ A.PALETTES=PALETTES;A.SLOTS=SLOTS;A.BIND_Y=bindY;
 })(window.AHO=window.AHO||{});
 // === [AHO_SKINNED_RENDERER_END] ===
 
-/* === AHO.SkinnedAdapterV2 (SkeletonV2 -> Astra v7 bindEngine) === */
+/* === AHO.SkinnedAdapterV2 (SkeletonV2 -> Astra v8 bindEngine) === */
 (function (A) {
 'use strict';
 const JOINTS_OUT = new Float32Array(44);
@@ -2659,7 +2751,9 @@ const CLIP_ID_MAP = {
  overhead_swing: 4, unarmed_3: 4, staff_3: 4, scythe_3: 4,
  knockdown: 5, hit_stagger: 5,
  spin_slash: 6, staff_2: 6, scythe_2: 6,
- salto_flip: 7, jump_air: 7, getup_flip: 7
+ salto_flip: 7, jump_air: 7, getup_flip: 7,
+ float_idle: 8,
+ fly_dash: 9
 };
 function validPt(p) { return p && Number.isFinite(p.x) && Number.isFinite(p.y); }
 function lerp(a, b, t) { return a + (b - a) * t; }
@@ -2669,7 +2763,7 @@ function setBall(idx, ankle, toe, ball) {
  setJ(idx, lerp(ankle.x, toe.x, 0.68), lerp(ankle.y, toe.y, 0.68));
 }
 function resolveClipId(id) {
- if (Number.isInteger(id) && id >= 0 && id < 8) return id;
+ if (Number.isInteger(id) && id >= 0 && id < 10) return id;
  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(CLIP_ID_MAP, id) ? CLIP_ID_MAP[id] : 0;
 }
 function mapOutfit(presetOrCfg) {
@@ -2763,12 +2857,15 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
   velocityX: Number.isFinite(o.velocityX) ? o.velocityX : 0,
   clipId: resolveClipId(o.clipId),
   weaponAngle: weaponAngle,
+  flight: o.flight,
   bodyState: o.bodyState,
   resetSpring: !!o.resetSpring,
   debugSkeleton: !!o.debugSkeleton,
   debugTorso: !!o.debugTorso
  };
- return A.bindEngine(ctx, JOINTS_OUT, cfg, bindOpt);
+ const res = A.bindEngine(ctx, JOINTS_OUT, cfg, bindOpt);
+ if (o.bodyState && o.bodyState.length >= 13) o.bodyState.hoverY = o.bodyState[12] * scale;
+ return res;
 }
 A.SkinnedAdapterV2 = {
  render: renderFromSkeletonV2,
