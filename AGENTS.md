@@ -6,7 +6,7 @@
 - **Roster resmi (`RosterV2`, stats/HUD):** Tetap **2 karakter orisinal wujud Base**:
   1. **Andre (Base)** — `T2`, Mastery `S (4)`, Sorcery `V (5)`, senjata `star_staff` Lv 3, `zoner`, `flight`.
   2. **Yaya Killer (Base)** — `T3`, Mastery `B (2)`, Sorcery `III (3)`, senjata `scythe` Lv 2, `assassin`, `hybrid`.
-- **Dilarang:** Menambahkan karakter Marvel/DC atau varian (`God of All`, `Tiaranoir`) pada fase *vertical slice* ini. `Aryasena` dan `Yukishiro Akane` baru berupa preset visual; jangan tambahkan ke `RosterV2` tanpa persetujuan pemilik.
+- **Dilarang:** Menambahkan karakter Marvel/DC atau varian (`God of All`, `Tiaranoir`) pada fase *vertical slice* ini. `Aryasena`, `Yukishiro Akane`, `Emperor`, dan `Genderuwo` baru berupa preset visual; jangan tambahkan ke `RosterV2` tanpa persetujuan pemilik.
 
 ## Aturan Arsitektur & Kode
 - **Stack:** Vanilla JS murni + HTML5 Canvas 2D + CSS (tanpa *bundler*, tanpa *framework*). Jangan buat `package.json`, npm, atau linter.
@@ -21,15 +21,17 @@
 - **Git:** Pastikan `git config user.name` dan `user.email` cocok dengan akun pemilik repo GitHub (bukan `web-flow`) agar preview Vercel tidak diblokir.
 
 ## Status Visual Skinned V2
-- **4 preset hero:** `Andre`, `Yaya Killer`, `Aryasena`, `Yukishiro Akane`.
+- **6 preset hero:** `Andre`, `Yaya Killer`, `Aryasena`, `Yukishiro Akane`, `Emperor`, `Genderuwo`. `RosterV2` (stats/HUD) tetap 2 hero.
+- **Tanpa senjata:** `Emperor` dan `Genderuwo`. **`flight` aktif:** hanya `Andre`.
+- **Rig opsional `beast` (khusus Genderuwo):** aktif otomatis di `bindEngine` dan hanya mengubah mesh. Proporsi bungkuk, lengan panjang, dan `worldScale` di studio berasal dari kode pose studio, belum dibawa ke game.
 - **9 slot modular:** `hair`, `headgear`, `neckwear`, `torsoTop`, `outerBack`, `bottom`, `arms`, `legs`, `weapon`.
 - **Aturan render (Pure Canvas 2D):** 0 gambar pada karakter tempur, 0 `ctx.shadowBlur`, 0 `ctx.filter`, 0 `createLinearGradient`, 0 `ctx.clip()`, 0 alokasi per frame, `save`/`restore` seimbang 1:1, 0 `<select>`.
 - Renderer vektor lama (`RenderBodyV2`/`RenderHeroV2`) tetap dipertahankan sebagai fallback.
 
 ## Alur Kerja Astra
-- `Origin_SkinnedBody_Studio_v8.html` **wajib tetap standalone**: file ini bahan lampiran untuk upgrade ke versi berikutnya (`v9+`).
+- Studio kanonik: `Origin_SkinnedBody_Studio_v9_2.html`, **wajib tetap standalone** sebagai bahan lampiran untuk upgrade berikutnya.
 - `js/render-skinned-body-v2.js` adalah ekstrak 1:1 blok `AHO_SKINNED_RENDERER_START..END` ditambah adapter `SkinnedAdapterV2`. **Dilarang dipecah atau diformat ulang.**
-- Di dalam blok Astra pada file JS tersebut ada **3 patch repo** yang tidak ada di `v8`. Saat upgrade versi Astra, terapkan ulang ketiganya agar tidak tertimpa:
+- Di dalam blok Astra pada file JS tersebut ada **3 patch repo** yang tidak ada di studio. Saat upgrade versi Astra, terapkan ulang ketiganya agar tidak tertimpa:
   1. **`weaponAngle`:** `o.weaponAngle` eksplisit tetap dihormati saat pose `down` (rebah).
   2. **Jubah `Knockdown`:** `down` hanya aktif bila tubuh dekat lantai (`nearFloor`), dengan penanganan lantai saat `groundY` tidak diberikan.
   3. **Ekspor `A._drawAstraWeapon`:** fungsi `drawDropped`, dipakai `SkinnedAdapterV2.drawDroppedWeapon` untuk senjata jatuh.
