@@ -94,6 +94,8 @@
             <button type="button" class="seg-btn" data-skinned-preset="yaya"><span>Yaya Killer</span></button>
             <button type="button" class="seg-btn" data-skinned-preset="aryasena"><span>Aryasena</span></button>
             <button type="button" class="seg-btn" data-skinned-preset="akane"><span>Akane</span></button>
+            <button type="button" class="seg-btn" data-skinned-preset="emperor"><span>Emperor</span></button>
+            <button type="button" class="seg-btn" data-skinned-preset="genderuwo"><span>Genderuwo</span></button>
           </div>
           <div class="seg" id="skinnedToggleSeg" style="margin-top:6px">
             <button type="button" class="seg-btn" id="btnSkinnedShadow"><span>Shadow: Off</span></button>
@@ -1062,7 +1064,7 @@
       bindSegmented('skinnedPresetSeg', 'skinned-preset', (val) => {
         state.skinnedPreset = val;
         if (val === 'yaya' || val === 'akane') state.rigMode = 'female';
-        else if (val === 'andre' || val === 'aryasena') state.rigMode = 'male';
+        else if (val === 'andre' || val === 'aryasena' || val === 'emperor' || val === 'genderuwo') state.rigMode = 'male';
         document.querySelectorAll('#rigSeg .seg-btn').forEach((b) => {
           b.classList.toggle('active', b.getAttribute('data-rig') === state.rigMode);
         });
