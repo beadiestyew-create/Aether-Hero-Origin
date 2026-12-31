@@ -4,17 +4,17 @@
 (function(A){
 'use strict';
 const slots={
- hair:['botak','andre','yaya','aryasena','akane'],headgear:['none','crown','flower','akane_ears'],
- neckwear:['none','cowl','aryasena_scarf','akane_ribbon'],
- torsoTop:['none','tank','andre_coat','yaya_top','aryasena_vest','akane_dress'],
+ hair:['botak','andre','yaya','aryasena','akane','emperor','genderuwo'],headgear:['none','crown','flower','akane_ears','emperor_earpiece'],
+ neckwear:['none','cowl','aryasena_scarf','akane_ribbon','emperor_collar'],
+ torsoTop:['none','tank','andre_coat','yaya_top','aryasena_vest','akane_dress','emperor_armor','genderuwo_fur'],
  outerBack:['none','gold_cape','pink_wings','aryasena_cloak','akane_bow'],
- bottom:['none','shorts','andre_tails','yaya_skirt','aryasena_tails','akane_skirt'],
- arms:['none','gear','andre','yaya','aryasena','akane'],legs:['none','gear','andre','yaya','aryasena','akane'],
+ bottom:['none','shorts','andre_tails','yaya_skirt','aryasena_tails','akane_skirt','emperor_fins'],
+ arms:['none','gear','andre','yaya','aryasena','akane','emperor','genderuwo'],legs:['none','gear','andre','yaya','aryasena','akane','emperor','genderuwo'],
  weapon:['none','star_staff','scythe','cyan_sword','crescent_staff']
 };
 const keys=Object.keys(slots);
-function outfit(hair,headgear,neckwear,torsoTop,outerBack,bottom,arms,legs,weapon){
- return {hair,headgear,neckwear,torsoTop,outerBack,bottom,arms,legs,weapon,flight:{enabled:false}};
+function outfit(hair,headgear,neckwear,torsoTop,outerBack,bottom,arms,legs,weapon,rig=null){
+ return {hair,headgear,neckwear,torsoTop,outerBack,bottom,arms,legs,weapon,rig,flight:{enabled:false}};
 }
 const presets={
  polos:outfit('botak','none','none','none','none','none','none','none','none'),
@@ -22,9 +22,13 @@ const presets={
  andre:outfit('andre','crown','cowl','andre_coat','gold_cape','andre_tails','andre','andre','star_staff'),
  yaya:outfit('yaya','flower','none','yaya_top','pink_wings','yaya_skirt','yaya','yaya','scythe'),
  aryasena:outfit('aryasena','none','aryasena_scarf','aryasena_vest','aryasena_cloak','aryasena_tails','aryasena','aryasena','cyan_sword'),
- akane:outfit('akane','akane_ears','akane_ribbon','akane_dress','akane_bow','akane_skirt','akane','akane','crescent_staff')
+ akane:outfit('akane','akane_ears','akane_ribbon','akane_dress','akane_bow','akane_skirt','akane','akane','crescent_staff'),
+ emperor:outfit('emperor','emperor_earpiece','emperor_collar','emperor_armor','none','emperor_fins','emperor','emperor','none'),
+ genderuwo:outfit('genderuwo','none','none','genderuwo_fur','none','none','genderuwo','genderuwo','none','beast')
 };
 presets.andre.flight={enabled:true,height:34,bobAmp:5,bobSpeed:3.4,aura:'ring',accent:'#F9C251'};
+presets.emperor.flight={enabled:false,height:34,bobAmp:4.5,bobSpeed:3.2,aura:'ring',accent:'#58D8F8'};
+presets.genderuwo.flight={enabled:false,height:30,bobAmp:4,bobSpeed:2.8,aura:'ring',accent:'#F44336'};
 // ID tombol pendek. ID bagian lengkap juga diterima dari SkeletonV2.
 // Nilai eksplisit "none" mengalahkan limbs. Konfigurasi pemanggil tidak diubah.
 function partId(id,arm){
@@ -33,6 +37,8 @@ function partId(id,arm){
   case 'andre':case 'andre_set':return 'andre_set';
   case 'yaya':case 'yaya_set':return 'yaya_set';
   case 'aryasena':case 'aryasena_set':return 'aryasena_set';
+  case 'emperor':case 'emperor_set':return 'emperor_set';
+  case 'genderuwo':case 'genderuwo_set':return 'genderuwo_set';
   case 'akane':case 'akane_set':return arm?'akane_arms':'akane_legs';
   case 'akane_arms':return arm?id:'none';
   case 'akane_legs':return arm?'none':id;
@@ -41,28 +47,42 @@ function partId(id,arm){
 }
 function armId(cfg){return partId(cfg.arms??cfg.limbs,true)}
 function legId(cfg){return partId(cfg.legs??cfg.limbs,false)}
-function gloved(cfg){const a=armId(cfg);return a!=='none'&&a!=='akane_arms'}
-const partChoices=['none','Tanpa','gear','Gear','andre','Andre','yaya','Yaya','aryasena','Aryasena','akane','Akane'];
+function gloved(cfg){const a=armId(cfg);return a!=='none'&&a!=='akane_arms'&&a!=='genderuwo_set'}
+function rigId(cfg){
+ if(!cfg)return null;
+ if(cfg.rig)return cfg.rig;
+ const a=armId(cfg),l=legId(cfg);
+ return cfg.torsoTop==='genderuwo_fur'||a==='genderuwo_set'||l==='genderuwo_set'?'beast':null;
+}
+const partChoices=['none','Tanpa','gear','Gear','andre','Andre','yaya','Yaya','aryasena','Aryasena','akane','Akane','emperor','Emperor','genderuwo','Genderuwo'];
 const additions={
- preset:['aryasena','Aryasena','akane','Akane'],hair:['aryasena','Aryasena','akane','Akane'],
- headgear:['akane_ears','Telinga'],neckwear:['aryasena_scarf','Syal','akane_ribbon','Pita'],
- torsoTop:['aryasena_vest','Rompi','akane_dress','Gaun'],
+ preset:['aryasena','Aryasena','akane','Akane','emperor','Emperor','genderuwo','Genderuwo'],hair:['aryasena','Aryasena','akane','Akane','emperor','Emperor','genderuwo','Genderuwo'],
+ headgear:['akane_ears','Telinga','emperor_earpiece','Earpiece'],neckwear:['aryasena_scarf','Syal','akane_ribbon','Pita','emperor_collar','Kerah'],
+ torsoTop:['aryasena_vest','Rompi','akane_dress','Gaun','emperor_armor','Armor','genderuwo_fur','Bulu'],
  outerBack:['aryasena_cloak','Jubah es','akane_bow','Pita'],
- bottom:['aryasena_tails','Ekor es','akane_skirt','Akane'],
+ bottom:['aryasena_tails','Ekor es','akane_skirt','Akane','emperor_fins','Hip Fin'],
  arms:partChoices,legs:partChoices,weapon:['none','Tanpa','star_staff','Star','scythe','Scythe','cyan_sword','Sword','crescent_staff','Moon']
 };
 const winter={plum:'#1E1722',crimson:'#9E1228',blush:'#DF465F',fur:'#F0D9D2',gold:'#EEA854',lilac:'#917794'};
 const earHeight=new Float32Array([695,678,538,749,716,276,679,975,756,685]);
 const earWidth=new Float32Array([475,518,530,814,716,975,810,1020,540,855]);
 const ribbonWidth=new Float32Array([580,652,740,811,795,895,822,1020,628,940]);
-function fitHeight(set,id){return set.headgear==='akane_ears'?earHeight[id]:0}
+const emperor={suit:'#171C2A',shadow:'#535D70',silver:'#DCE4EE',hi:'#F6F8FF',cyan:'#58D8F8',blue:'#168BB9'};
+const finHeight=new Float32Array([625,605,480,640,685,305,650,910,705,625]);
+const finWidth=new Float32Array([510,540,565,690,710,825,805,860,575,850]);
+const gdr={dark:'#1E1524',mid:'#46384B',hi:'#6E596F',skin:'#87685E',eye:'#F44336',claw:'#F2E7C7'};
+const gdrHeight=new Float32Array([740,720,600,760,880,390,780,1060,820,740]);
+const gdrWidth=new Float32Array([680,700,740,860,920,1020,960,980,740,980]);
+function fitHeight(set,id){
+ return Math.max(set.headgear==='akane_ears'?earHeight[id]:0,set.bottom==='emperor_fins'||set.hair==='emperor'?finHeight[id]:0,rigId(set)==='beast'?gdrHeight[id]:0);
+}
 function fitWidth(set,id){
- return Math.max(set.headgear==='akane_ears'?earWidth[id]:0,set.outerBack==='akane_bow'||set.hair==='akane'?ribbonWidth[id]:0);
+ return Math.max(set.headgear==='akane_ears'?earWidth[id]:0,set.outerBack==='akane_bow'||set.hair==='akane'?ribbonWidth[id]:0,set.bottom==='emperor_fins'?finWidth[id]:0,rigId(set)==='beast'?gdrWidth[id]:0);
 }
 const frost={navy:'#1A1F2E',ice:'#F5F7FF',gold:'#F6C94E',cyan:'#4FD7FF',teal:'#0E8AA7',steel:'#8A92A8'};
 function install(api){
  const {elastic,mesh,skin,panel,patch,contour,lineEdge,paint,fill,line,disc,curve,shape,oval,
-        M,B,Q,L,tube,foot,fist,frame,poseXY,mat,workXY,bodies,RED,BLUE,SOLID,END,hem,cuff,boot,LIMB_PROFILE}=api;
+        M,B,Q,L,tube,foot,fist,frame,poseXY,mat,workXY,bodies,RED,BLUE,SOLID,END,hem,cuff,boot,LIMB_PROFILE,RIGS,TORSO_MESH}=api;
  const F=Float32Array,PI=Math.PI,TAU=2*PI,sin=Math.sin,cos=Math.cos,atan2=Math.atan2;
  const gold='#F9C251',cream='#F5EFE8',coat='#2D292F',ink='#191621',brass='#a76121',light='#ffef9c';
  const rose='#ee5188',berry='#8e254c',wine='#4f1838',pink='#ffabc7',snow='#fff9f7';
@@ -1018,8 +1038,591 @@ function install(api){
   c.restore();
  }
 
+ // Emperor. Armor futuristik ramping, palet silver-graphite, aksen energi cyan.
+ const empInk='#0e121d',empMid='#9aa6b8',empDeep='#232a3c',empBright='#c4f4ff';
+ const empSuit=[paint(emperor.suit,'#101420',empInk,'#2f374b'),paint('#131724','#0c1019','#090c14','#242b3d')];
+ const empArmor=[paint(emperor.silver,emperor.shadow,empInk,emperor.hi),paint('#9ca7b8','#434c5e','#111521','#c6d0df')];
+ let empClip=0;
+ function empNode(x,y,rx,ry,rot,farSide){
+  const ring=farSide?'#126b91':emperor.blue,core=farSide?'#3aa8c8':emperor.cyan;
+  oval(x,y,rx+1.9,ry+1.9,rot,farSide?'#101420':emperor.suit);
+  c.beginPath();c.ellipse(x,y,rx+1.9,ry+1.9,rot,0,TAU);line(empInk,1.15);
+  oval(x,y,rx+.55,ry+.55,rot,ring);
+  oval(x,y,rx*.78,ry*.78,rot,core);
+  if(!farSide){
+   oval(x-rx*.18,y-ry*.2,rx*.42,ry*.42,rot,empBright);
+   disc(x-rx*.26,y-ry*.28,Math.max(1.1,Math.min(rx,ry)*.2),emperor.hi);
+  }
+ }
+ function empPattern(girl){
+  const d=bodies[girl?1:0],base=new F(d.tank);
+  for(let i=0;i<base.length;i+=6)base[i]+=Math.sign(base[i])*1.1;
+  const flat=compressed(base);
+  // Pelat dada silver meruncing ke sternum, menyisakan undersuit graphite di rusuk & pinggang.
+  const chest=mesh(girl?
+   [-28,-156,-8,-151,12,-149,33,-141,45,-126,56,-111,55,-99,45,-92,28,-89,14,-74,4,-74,-7,-91,-22,-99,-33,-117,-34,-138]:
+   [-34,-160,-10,-155,14,-152,37,-144,49,-128,53,-114,51,-103,40,-96,25,-93,14,-74,4,-74,-7,-92,-24,-101,-39,-118,-41,-140]);
+  const chestShade=mesh(girl?
+   [-33,-117,-22,-99,-7,-91,4,-74,14,-74,28,-89,45,-92,53,-99,36,-98,17,-83,2,-85,-14,-104,-25,-123,-29,-146]:
+   [-39,-118,-24,-101,-7,-92,4,-74,14,-74,25,-93,40,-96,49,-103,32,-103,16,-84,2,-86,-16,-106,-31,-125,-34,-149]);
+  const chestHi=mesh(girl?
+   [10,-148,32,-140,44,-126,53,-112,44,-114,32,-129,12,-140,-8,-146]:
+   [12,-151,35,-143,47,-128,51,-115,41,-117,30,-132,12,-143,-10,-150]);
+  // Pelat punggung atas silver ramping mengikuti belikat.
+  const backPlate=mesh(girl?
+   [-24,-158,-34,-150,-39,-136,-37,-116,-30,-96,-20,-90,-18,-108,-22,-130,-16,-151]:
+   [-32,-161,-42,-152,-47,-138,-46,-116,-38,-94,-24,-88,-23,-108,-28,-131,-20,-154]);
+  const backShade=mesh(girl?
+   [-39,-136,-37,-116,-30,-96,-23,-92,-28,-112,-31,-134,-28,-151]:
+   [-47,-138,-46,-116,-38,-94,-29,-90,-35,-112,-38,-135,-34,-154]);
+  // Panel perut depan & aksen jahitan graphite di sisi pinggang.
+  const abs=mesh(girl?
+   [3,-72,14,-72,22,-58,20,-45,4,-45,-1,-58]:
+   [3,-72,14,-72,24,-58,23,-45,3,-45,-2,-58]);
+  const absHi=mesh(girl?
+   [12,-70,19,-58,18,-47,12,-47,13,-58]:
+   [12,-70,21,-58,20,-47,13,-47,14,-58]);
+  const ribStripe=mesh(girl?
+   [-12,-93,-2,-75,-6,-52,-13,-52,-11,-74,-20,-95]:
+   [-15,-94,-3,-75,-7,-52,-16,-52,-14,-74,-25,-96]);
+  const coreSeat=mesh(girl?[28,-116]:[27,-120]);
+  if(girl){
+   elastic(base,12);elastic(flat,12);elastic(chest,-1);elastic(chestShade,-1);
+   elastic(chestHi,-1);elastic(coreSeat,-1);
+  }
+  return {base,flat,chest,chestShade,chestHi,backPlate,backShade,abs,absHi,ribStripe,coreSeat};
+ }
+ const empPanels=[empPattern(false),empPattern(true)];
+ const empCollarMesh=mesh([-23,-171,-21,-192,-20,-201,18,-199,19,-187,22,-169,2,-160]);
+ const empCollarShade=mesh([-23,-171,-21,-192,-20,-201,-3,-199,-4,-184,-2,-163]);
+ const empCollarTrim=mesh([-28,-167,-22,-172,2,-164,25,-172,29,-166,18,-158,-2,-154,-20,-159]);
+ const empCoreSeat=mesh([21,-44]);
+ function empArmorTop(){
+  const d=empPanels[female?1:0],base=down?d.flat:d.base;
+  patch(base,solid?near:emperor.suit,solid?null:empInk,2.05);
+  if(solid){
+   if(glow){
+    skin(d.coreSeat,shell);
+    oval(shell[0],shell[1],7.8,10.2,atan2(mat[13],mat[12])-.08,emperor.cyan);
+   }
+   return;
+  }
+  patch(d.ribStripe,empDeep);
+  patch(d.abs,emperor.shadow,empInk,1.25);
+  patch(d.absHi,emperor.silver);
+  patch(d.backPlate,emperor.silver,empInk,1.65);
+  patch(d.backShade,emperor.shadow);
+  patch(d.chest,emperor.silver,empInk,1.85);
+  patch(d.chestShade,emperor.shadow);
+  patch(d.chestHi,emperor.hi);
+  skin(d.coreSeat,shell);
+  c.save();c.translate(shell[0],shell[1]);c.rotate(atan2(mat[13],mat[12])-.08);
+  empNode(0,0,female?7.6:8.6,female?10.2:11.6,0,false);
+  c.restore();
+  lineEdge(workXY,skin(base,workXY),empInk,2.1);
+ }
+ function empCollar(){
+  patch(empCollarMesh,solid?near:'#535D70',solid?null:empInk,1.85);
+  if(!solid){
+   patch(empCollarShade,'#3B4354');
+   skin(empCollarMesh,shell);
+   M(shell[10],shell[11]);Q(shell[12],shell[13],shell[0],shell[1]);line('#6E7B91',1.65);
+  }
+  patch(empCollarTrim,solid?near:emperor.silver,solid?null:empInk,1.7);
+  if(!solid){
+   skin(empCollarTrim,shell);
+   M(shell[2],shell[3]);Q(shell[4],shell[5],shell[6],shell[7]);line(emperor.hi,1.6);
+   M(shell[14],shell[15]);Q(shell[12],shell[13],shell[10],shell[11]);line('#DCE4EE',1.35);
+  }
+ }
+ function empBelt(){
+  patch(rig.waist,solid?near:emperor.silver,solid?null:empInk,1.95);
+  if(!solid){
+   patch(rig.streak,emperor.hi);
+   skin(rig.waist,shell);
+   M(shell[0],shell[1]);L(shell[2],shell[3]);line(emperor.shadow,2.1);
+   skin(empCoreSeat,shell);
+   c.save();c.translate(shell[0],shell[1]);c.rotate(atan2(mat[5],mat[4]));
+   empNode(0,0,7.2,6.4,0,false);
+   c.restore();
+  }else if(glow){
+   skin(empCoreSeat,shell);
+   oval(shell[0],shell[1],5.2,4.5,atan2(mat[5],mat[4]),emperor.cyan);
+  }
+ }
+ // Sepasang hip fin energi semi-rigid. Terkunci pada pelvis agar tidak pernah hilang
+ // saat knockdown, spin_slash, salto, float, maupun fly_dash.
+ function empFin(back){
+  const sway=.042*lag+.018*flap-.055*motion-.095*airLag+.24*draft;
+  const len=back?152:166,sx=back?10:-12,sy=back?-31:-33;
+  // Saat telentang (knockdown), sudut negatif mengangkat ujung sirip menjauhi lantai.
+  const ang=down?(back?-.055:-.145)+.012*lag:(back?.33:.42)+sway;
+  c.save();lockPelvis();
+  c.translate(sx,sy);c.rotate(ang);
+  if(back)c.scale(.92,.96);
+  // Bilah energi ramping meruncing ke ujung.
+  M(-3,8);L(9,10);B(14,len*.36,12,len*.72,1,len);
+  Q(-11,len*.76,-14,len*.44);Q(-14,len*.18,-3,8);
+  shape(solid?(back?far:near):back?'#1379a3':emperor.blue,solid?null:empInk,1.9);
+  if(!solid){
+   M(-1,13);L(6.5,14);B(10,len*.36,8.5,len*.70,1,len-5);
+   Q(-6.5,len*.74,-9,len*.44);Q(-9,len*.22,-1,13);
+   shape(back?'#3bb7db':emperor.cyan);
+   M(2,18);L(5.2,18);Q(6.8,len*.44,1.2,len-14);Q(1.8,len*.44,2,18);
+   shape(back?'#9ee9fc':empBright);
+   M(-10.5,len*.30);L(-4,len*.42);L(-5.5,len*.62);L(-10,len*.50);
+   shape(back?'#0d5675':emperor.blue);
+   M(8.5,14);Q(12.2,len*.38,1.5,len-6);line(back?'#b6f0ff':emperor.hi,1.25);
+  }else if(glow){
+   M(0,18);L(4.2,19);Q(5.5,len*.48,1,len-12);Q(-3.2,len*.48,0,18);
+   shape(back?emperor.blue:emperor.cyan);
+  }
+  // Dudukan engsel armor silver di pangkal pinggul.
+  M(-11,-7);Q(1,-14,13,-6);L(15,12);Q(2,21,-12,13);Q(-16,2,-11,-7);
+  shape(solid?(back?far:near):back?empMid:emperor.silver,solid?null:empInk,1.8);
+  if(!solid){
+   M(-10,4);Q(1,16,13,6);L(14,12);Q(2,20,-11,12);shape(emperor.shadow);
+   M(-7,-6);Q(2,-11,10,-5);line(emperor.hi,1.6);
+   disc(1,2,3.1,back?emperor.blue:emperor.cyan);
+  }
+  c.restore();
+ }
+ function empFins(back){
+  empFin(back);
+  if(!back)empBelt();
+ }
+ function empLimbs(j,i,arm,p,b){
+  const suit=solid?b:empSuit[i],plate=solid?b:empArmor[i];
+  const repulse=!solid&&(empClip===3||empClip===4||empClip===6||empClip===9);
+  if(arm){
+   tube(p,suit,true,0,END,1.2,i);
+   if(!i)iceBrooch();
+   // Pelat lengan atas silver tipis (menyisakan graphite di sisi dalam).
+   if(!solid){
+    c.save();localAxis(j);
+    if(female)c.scale(.80,.95);
+    M(-16,28);L(10,32);L(8,76);L(-12,72);shape(i?empMid:emperor.silver,empInk,1.4);
+    M(-15,30);L(-6,32);L(-5,72);L(-11,71);shape(emperor.shadow);
+    M(3,33);L(8,33);L(6,72);L(2,70);shape(i?emperor.silver:emperor.hi);
+    c.restore();
+   }
+   // Pauldron bahu melengkung dengan node cyan.
+   c.save();localAxis(j);
+   if(female)c.scale(.82,.88);
+   M(-25,-4);B(-29,-24,-10,-33,4,-31);B(21,-29,31,-14,27,9);
+   Q(20,27,1,30);Q(-21,28,-25,-4);
+   shape(solid?b.base:i?empMid:emperor.silver,solid?null:empInk,2);
+   if(!solid){
+    M(-24,-2);Q(-17,22,2,26);Q(19,23,26,9);Q(19,28,1,30);Q(-20,28,-24,-2);shape(emperor.shadow);
+    M(-18,-18);Q(2,-29,21,-16);Q(6,-23,-14,-13);shape(i?emperor.silver:emperor.hi);
+    empNode(3,-3,7.2,8.4,.08,!!i);
+   }else if(glow){
+    oval(3,-3,5.2,6.2,.08,i?emperor.blue:emperor.cyan);
+   }
+   c.restore();
+   // Gauntlet lengan bawah silver.
+   tube(p,plate,true,cuff,END,2.1,i);
+   if(!solid){
+    c.save();localAxis(j+2);
+    if(female)c.scale(.82,.945);
+    M(-15,24);Q(0,30,17,20);L(15,30);Q(0,37,-14,32);shape(emperor.shadow,empInk,1.25);
+    M(-14,34);L(-6,37);L(-4,77);L(-10,78);shape(emperor.suit);
+    M(8,29);L(14,27);L(10,75);L(5,76);shape(i?emperor.silver:emperor.hi);
+    empNode(1,50,2.8,7.2,-.06,!!i);
+    c.restore();
+   }
+   // Sendi siku dengan node energi cyan.
+   const ex=poseXY[j+2],ey=poseXY[j+3];
+   const eu=atan2(ex-poseXY[j],ey-poseXY[j+1]),ev=atan2(poseXY[j+4]-ex,poseXY[j+5]-ey);
+   const et=atan2(sin(eu)+sin(ev),cos(eu)+cos(ev));
+   c.save();c.translate(ex,ey);c.rotate(-et);c.translate(female?-2:-2.5,0);
+   if(female)c.scale(.84,.84);
+   M(-10,-9);L(3,-13);L(11,-5);L(9,8);L(0,13);L(-10,8);Q(-14,0,-10,-9);
+   shape(solid?b.base:i?empMid:emperor.silver,solid?null:empInk,1.65);
+   if(!solid)empNode(-1,0,5.2,6.2,0,!!i);
+   c.restore();
+   band(p,.915,.955,i?emperor.shadow:emperor.suit,i?emperor.blue:emperor.cyan,1.9);
+   const armed=!i&&armedSlot;
+   if(armed)weapon(true);
+   fist(plate,true,i,armed);
+   if(repulse&&!armed){
+    c.save();c.translate(poseXY[j+4],poseXY[j+5]);
+    c.rotate(atan2(poseXY[j+5]-poseXY[j+3],poseXY[j+4]-poseXY[j+2]));
+    const gz=(female?.88:1.03)*1.14;c.scale(gz,gz);
+    c.save();c.globalAlpha=i?.22:.38;disc(22,0,16,emperor.cyan);c.restore();
+    disc(22,0,6.5,empBright);disc(22,0,3,emperor.hi);
+    c.restore();
+   }
+   return;
+  }
+  // Kaki: undersuit graphite + pelat paha silver + greave & bot ramping.
+  tube(p,suit,false,0,END,1.3,i);
+  const inner=innerPalette(i);
+  if(inner&&inner!==empSuit[i])tube(p,solid?b:inner,false,0,cfg.bottom==='shorts'?hem:3,3.4,i);
+  if(!solid){
+   c.save();localAxis(j);
+   if(female)c.scale(.92,1);
+   M(-14,18);Q(8,12,26,28);Q(24,78,16,126);L(-6,122);Q(-18,74,-14,18);
+   shape(i?empMid:emperor.silver,empInk,1.65);
+   M(-13,20);Q(-4,22,-1,28);Q(-6,75,-2,121);L(-6,122);Q(-17,74,-13,20);shape(emperor.shadow);
+   M(10,24);L(21,31);Q(19,76,13,121);L(6,119);shape(i?emperor.silver:emperor.hi);
+   M(-32,36);L(-22,40);Q(-20,82,-14,116);L(-23,112);shape(i?'#3a4354':emperor.shadow);
+   c.restore();
+  }
+  tube(p,plate,false,boot,END,2.45,i);
+  if(!solid){
+   c.save();localAxis(j+2);
+   if(female)c.scale(.90,1);
+   M(-26,34);Q(-2,44,17,30);L(15,43);Q(-2,54,-24,44);shape(emperor.shadow,empInk,1.45);
+   M(-23,46);L(-10,50);Q(-8,92,-7,132);L(-13,134);Q(-19,92,-23,46);shape(emperor.suit);
+   M(6,40);L(13,38);Q(10,88,8,126);L(2,126);shape(i?emperor.silver:emperor.hi);
+   M(-12,118);Q(0,124,13,118);L(11,126);Q(0,131,-11,125);shape(emperor.suit,empInk,1.15);
+   disc(2,122,2.4,i?emperor.blue:emperor.cyan);
+   c.restore();
+  }
+  // Pelindung lutut silver dengan node energi cyan.
+  const kx=poseXY[j+2],ky=poseXY[j+3];
+  const ku=atan2(kx-poseXY[j],ky-poseXY[j+1]),kv=atan2(poseXY[j+4]-kx,poseXY[j+5]-ky);
+  const kt=atan2(sin(ku)+sin(kv),cos(ku)+cos(kv));
+  c.save();c.translate(kx,ky);c.rotate(-kt);c.translate(female?12:14,0);
+  if(female)c.scale(.89,.89);
+  M(-12,-14);L(4,-22);L(14,-7);L(11,12);L(1,21);L(-12,12);Q(-18,0,-12,-14);
+  shape(solid?b.base:i?empMid:emperor.silver,solid?null:empInk,1.85);
+  if(!solid){
+   M(-10,-12);L(-2,-17);L(-4,17);L(-10,11);shape(emperor.shadow);
+   empNode(1,0,5.8,8.8,0,!!i);
+  }
+  c.restore();
+  foot(j,p,plate,2.45);
+  if(!solid){
+   const ax=poseXY[j+4],ay=poseXY[j+5],bx=poseXY[j+6],by=poseXY[j+7];
+   c.save();c.translate(ax,ay);c.rotate(atan2(by-ay,bx-ax)-atan2(16,38));
+   M(-13,14);Q(4,16,22,12);line(i?empDeep:emperor.shadow,2.1);
+   M(8,-2);Q(20,5,34,6);L(27,9);Q(16,7,8,-2);shape(i?emperor.silver:emperor.hi);
+   c.restore();
+  }
+ }
+ function empEarpiece(){
+  c.save();c.translate(-8,-6);c.rotate(-.12);
+  oval(0,0,13.5,14.8,0,solid?near:emperor.silver);
+  if(!solid){
+   c.beginPath();c.ellipse(0,0,13.5,14.8,0,0,TAU);line(empInk,2);
+   M(-12,2);Q(-9,14,2,14);Q(10,13,12,4);Q(4,10,-4,9);shape(emperor.shadow);
+   M(-10,-8);Q(-2,-14,8,-9);line(emperor.hi,1.8);
+   empNode(1,0,8.2,9.2,0,false);
+  }else if(glow){
+   oval(1,0,7.2,8.1,0,emperor.cyan);
+   oval(0,-1,3.4,3.8,0,empBright);
+  }
+  c.restore();
+ }
+ function empHair(flat){
+  const rear=flat?-46:-69;
+  M(-6,6);Q(-20,8,flat?-38:-45,4);L(-29,-1);
+  Q(-41,1,rear+8,-10);Q(-45,-9,-39,-17);
+  Q(-54,-16,rear,-31);B(-56,-30,-47,-39,-38,-48);
+  Q(-50,-47,rear+3,-54);Q(-42,-53,-32,-63);
+  Q(-44,-66,flat?-44:-55,-76);B(-35,-67,-22,-80,-6,-83);
+  Q(6,-88,20,-84);Q(15,-92,-2,-92);Q(22,-95,30,-79);
+  B(40,-76,48,-63,53,-51);Q(59,-45,62,-44);
+  Q(55,-41,47,-45);B(53,-38,54,-28,48,-19);
+  Q(46,-28,41,-31);Q(43,-22,36,-15);Q(37,-27,31,-37);
+  Q(29,-28,22,-22);Q(24,-33,19,-40);Q(14,-30,8,-21);
+  Q(9,-30,6,-37);Q(1,-27,0,-14);Q(-5,-14,-6,6);
+  shape(solid?SOLID[0].base:emperor.silver,solid?null:empInk,2.05);
+  if(solid)return;
+  M(-44,-22);Q(-26,-23,-10,-44);Q(-13,-31,-20,-24);
+  L(-9,-26);Q(-18,-10,-33,-2);L(-29,-9);Q(-40,-8,-44,-22);shape(emperor.shadow);
+  M(-38,-45);Q(-18,-68,8,-71);Q(27,-72,39,-58);
+  Q(24,-63,11,-61);Q(-6,-60,-18,-48);shape(empMid);
+  M(-34,-58);Q(-12,-79,14,-79);L(-1,-73);L(4,-73);L(-14,-64);L(-11,-68);shape(emperor.hi);
+  M(18,-76);Q(34,-70,45,-55);L(33,-62);L(35,-56);shape(emperor.hi);
+  M(21,-52);Q(35,-41,33,-24);Q(38,-35,32,-47);shape(emperor.shadow);
+  M(13,-54);Q(4,-37,-8,-26);Q(5,-31,14,-44);shape(emperor.shadow);
+  M(-28,-48);Q(-10,-57,8,-54);line(emperor.shadow,1.25);
+  M(24,-79);Q(17,-87,3,-88);line(emperor.hi,1.35);
+ }
+
+ // Genderuwo. Raksasa bungkuk berbulu lebat, cakar & taring tajam, ringan di HP.
+ const gdrInk='#0F0A14',gdrSkinShade='#5C433C',gdrSkinHi='#A8867A',gdrMouth='#421622',gdrTongue='#8A3B48';
+ const gdrFur=[paint(gdr.mid,gdr.dark,gdrInk,gdr.hi),paint('#2d2233','#140d19','#09050c','#4c3b50')];
+ const gdrSkin=[paint(gdr.skin,gdrSkinShade,gdrInk,gdrSkinHi),paint('#654a42','#422e29','#140c0c','#846459')];
+ function gdrPattern(){
+  const by=RIGS.beast.bindY,m=TORSO_MESH.beast;
+  // Punuk & surai bulu besar melengkung di atas punggung bungkuk.
+  const hump=mesh([
+   -36,-68,-58,-92,-76,-126,-88,-160,-84,-192,-64,-220,-34,-236,
+   4,-238,38,-222,56,-196,42,-176,12,-170,-18,-156,-34,-126,-36,-92
+  ],by);
+  const humpHi=mesh([
+   -72,-158,-70,-188,-52,-214,-24,-228,8,-230,36,-216,48,-198,
+   24,-204,-6,-204,-34,-190,-54,-168
+  ],by);
+  const bellyShade=mesh([
+   -62,-82,-48,-52,-32,-20,-12,18,16,42,48,38,64,12,62,-26,
+   42,-48,18,-30,-8,-46,-30,-74
+  ],by);
+  const chestHi=mesh([
+   14,-168,48,-162,74,-138,78,-108,60,-84,38,-96,52,-120,38,-146
+  ],by);
+  // Gerigi bulu di sepanjang punggung atas & punuk (satu kontur tertutup).
+  const backTufts=mesh([
+   -64,-76,-94,-88,-74,-108,-108,-126,-82,-144,-116,-168,-84,-184,
+   -108,-208,-72,-218,-88,-242,-48,-240,-56,-262,-16,-248,-12,-266,
+   20,-244,34,-256,52,-226,68,-232,62,-202,42,-200,26,-218,-10,-224,
+   -46,-208,-68,-178,-70,-136,-58,-98
+  ],by);
+  const chestTufts=mesh([
+   56,-150,86,-142,72,-124,96,-108,74,-92,90,-74,64,-62,74,-44,
+   48,-36,54,-20,32,-18,46,-46,58,-80,62,-118
+  ],by);
+  return {m,hump,humpHi,bellyShade,chestHi,backTufts,chestTufts};
+ }
+ const gdrPanels=gdrPattern();
+ // Gambar sekelompok rumbai bulu gerigi di sepanjang sisi kiri/kanan tulang lokal.
+ function gdrTuftStrip(x,y0,y1,dir,count,amp,col,edge){
+  if(count<2)return;
+  M(x,y0);
+  const step=(y1-y0)/count;
+  for(let k=0;k<count;k++){
+   const ya=y0+k*step,ym=ya+step*.48,yb=ya+step;
+   const w=amp*(k%2?1.08:.82);
+   L(x+dir*w,ym-step*.12);
+   L(x+dir*w*.18,yb);
+  }
+  L(x-dir*6,y1);L(x-dir*6,y0);
+  shape(col,edge,1.85);
+ }
+ function gdrBehind(){
+  if(cfg.torsoTop!=='genderuwo_fur')return;
+  // Rumbai punuk di belakang bahu & punggung atas.
+  patch(gdrPanels.backTufts,solid?far:gdr.dark,solid?null:gdrInk,2.1);
+ }
+ function gdrTorso(){
+  const p=gdrPanels,base=gdrFur[0];
+  patch(p.hump,solid?near:base.base,solid?null:gdrInk,2.3);
+  patch(p.m,solid?near:base.base,null,0);
+  if(solid){
+   patch(p.chestTufts,near);
+   return;
+  }
+  patch(p.bellyShade,base.shade);
+  patch(p.chestHi,gdr.hi);
+  patch(p.humpHi,gdr.hi);
+  // Sapuan highlight berlapis tipis di punuk agar terasa berbulu.
+  skin(p.humpHi,shell);
+  M(shell[2],shell[3]);Q(shell[6],shell[7],shell[10],shell[11]);
+  Q(shell[14],shell[15],shell[18],shell[19]);line('#866e88',2.2);
+  lineEdge(workXY,skin(p.m,workXY),gdrInk,2.55);
+  patch(p.chestTufts,base.shade,gdrInk,1.8);
+ }
+ function gdrFurCuff(j,dist,rx,ry,i){
+  c.save();localAxis(j);c.translate(0,dist);
+  const col=solid?limbColour:gdrFur[i].base,sh=gdrFur[i].shade;
+  M(-rx,-ry*.5);
+  L(-rx-10,ry*.65);L(-rx*.55,ry*.35);L(-rx*.45,ry*1.08);
+  L(0,ry*.45);L(rx*.42,ry*1.05);L(rx*.58,ry*.35);
+  L(rx+10,ry*.65);L(rx,-ry*.5);Q(0,-ry*.95,-rx,-ry*.5);
+  shape(col,solid?null:gdrInk,1.9);
+  if(!solid){
+   M(-rx*.9,-ry*.2);Q(0,ry*.25,rx*.9,-ry*.2);L(rx*.6,ry*.3);Q(0,ry*.6,-rx*.6,ry*.3);shape(sh);
+  }
+  c.restore();
+ }
+ function gdrHand(j,i){
+  const sk=solid?SOLID[i]:gdrSkin[i],cl=solid?SOLID[i].base:gdr.claw;
+  const x=poseXY[j+4],y=poseXY[j+5],ang=atan2(poseXY[j+5]-poseXY[j+3],poseXY[j+4]-poseXY[j+2]);
+  c.save();c.translate(x,y);c.rotate(ang);
+  const sc=i?.95:1.05;c.scale(sc,sc);
+  // Punggung tangan & kepalan besar berwarna kulit.
+  M(-4,-18);Q(8,-24,24,-22);L(38,-17);Q(46,-13,44,-4);
+  L(46,4);Q(45,14,36,18);L(22,22);Q(6,22,-4,17);
+  shape(sk.base,solid?null:gdrInk,2.25);
+  if(!solid){
+   M(-2,6);L(16,10);L(30,2);L(43,4);Q(43,13,35,17);L(21,21);Q(6,21,-2,15);shape(sk.shade);
+   M(6,-19);Q(20,-21,34,-15);line(sk.detail,1.8);
+   // Garis buku jari.
+   M(24,-14);L(38,-12);M2(24,-4,41,-3);M2(22,6,39,8);line(gdrInk,1.65);
+   // Ibu jari kuat di sisi atas/depan.
+   M(8,-18);Q(19,-29,30,-23);Q(34,-18,26,-12);L(14,-13);shape(sk.base,gdrInk,1.8);
+   M(14,-21);Q(21,-25,27,-21);line(sk.detail,1.2);
+  }
+  // 4 cakar melengkung besar pucat.
+  const claws=[[28,-22,42,-29,34,-16],[40,-15,58,-18,43,-7],[42,-3,61,-2,43,5],[39,9,54,14,36,16]];
+  for(let k=0;k<4;k++){
+   const q=claws[k];
+   M(q[0],q[1]);Q((q[0]+q[2])*.55,q[1]-3,q[2],q[3]);Q((q[2]+q[4])*.5,q[3]+2,q[4],q[5]);
+   shape(cl,solid?null:gdrInk,1.65);
+  }
+  c.restore();
+ }
+ function gdrFoot(j,i){
+  const sk=solid?SOLID[i]:gdrSkin[i],cl=solid?SOLID[i].base:gdr.claw;
+  const ax=poseXY[j+4],ay=poseXY[j+5],bx=poseXY[j+6],by=poseXY[j+7],tx=poseXY[j+8],ty=poseXY[j+9];
+  const phi=atan2(ty-by,tx-bx);
+  // Posisikan terhadap ankle, lalu ikuti orientasi ball -> toe agar sol rata di y=0.
+  c.save();c.translate(bx,by);c.rotate(phi);
+  // Di ruang lokal ini, lantai tepat berada di y = +10.
+  M(-62,-18);Q(-76,-8,-72,8);Q(-64,10,-48,10);L(28,10);
+  Q(38,8,36,-4);Q(26,-14,6,-18);Q(-18,-26,-38,-28);Q(-54,-26,-62,-18);
+  shape(sk.base,solid?null:gdrInk,2.25);
+  if(!solid){
+   M(-70,2);Q(-40,6,26,5);L(34,2);Q(36,8,28,10);L(-48,10);Q(-66,10,-70,2);shape(sk.shade);
+   M(-44,-24);Q(-18,-22,6,-14);line(sk.detail,1.75);
+   M(6,-10);L(22,-8);M2(8,-2,25,-1);line(gdrInk,1.45);
+  }
+  // 3 cakar kaki besar rata menyentuh lantai.
+  const fc=[[26,-11,44,-10,30,-3],[30,-3,49,0,32,5],[29,4,46,8,28,9.5]];
+  for(let k=0;k<3;k++){
+   const q=fc[k];
+   M(q[0],q[1]);Q(q[2]-3,q[1]-1.5,q[2],q[3]);L(q[4],q[5]);
+   shape(cl,solid?null:gdrInk,1.55);
+  }
+  c.restore();
+ }
+ function gdrLimbs(j,i,arm,p,b){
+  const fur=solid?b:gdrFur[i];
+  const col=solid?b.base:fur.base,sh=solid?b.base:fur.shade,hi=fur.detail;
+  const edge=solid?null:gdrInk;
+  const uLen=Math.hypot(poseXY[j+2]-poseXY[j],poseXY[j+3]-poseXY[j+1]);
+  const lLen=Math.hypot(poseXY[j+4]-poseXY[j+2],poseXY[j+5]-poseXY[j+3]);
+  if(arm){
+   // Rumbai bulu luar lengan atas & bawah (digambar di belakang/tepi tabung).
+   c.save();localAxis(j);
+   gdrTuftStrip(-p.back[4]-2,14,uLen-8,-1,5,17,sh,edge);
+   gdrTuftStrip(p.front[4],22,uLen-14,1,4,13,col,edge);
+   c.restore();
+   c.save();localAxis(j+2);
+   gdrTuftStrip(-p.back[15]-2,12,lLen-14,-1,5,16,sh,edge);
+   gdrTuftStrip(p.front[15],18,lLen-18,1,4,12,col,edge);
+   c.restore();
+   tube(p,fur,true,0,END,0,i);
+   // Mantel bahu berbulu tebal melengkung.
+   c.save();localAxis(j);
+   M(-48,4);Q(-54,-34,-12,-46);Q(32,-48,44,-14);Q(42,24,10,34);Q(-30,36,-48,4);
+   shape(col,edge,2.2);
+   if(!solid){
+    M(-36,-22);Q(-4,-42,30,-22);Q(6,-30,-28,-12);shape(hi);
+    M(-42,6);L(-56,18);L(-38,24);L(-48,38);L(-24,34);shape(sh,gdrInk,1.65);
+    M(12,28);L(28,38);L(30,22);L(44,24);L(38,8);shape(col,gdrInk,1.5);
+   }
+   c.restore();
+   // Highlight bulu di sisi depan/atas lengan bawah.
+   if(!solid){
+    c.save();localAxis(j+2);
+    M(10,16);Q(28,lLen*.45,14,lLen-18);Q(20,lLen*.45,4,24);shape(hi);
+    c.restore();
+   }
+   const armed=!i&&armedSlot;
+   if(armed)weapon(false);
+   gdrHand(j,i);
+   gdrFurCuff(j+2,lLen-10,27,16,i);
+   return;
+  }
+  // Kaki kekar berbulu + rumbai luar.
+  c.save();localAxis(j);
+  gdrTuftStrip(-p.back[4]-2,10,uLen-10,-1,4,16,sh,edge);
+  gdrTuftStrip(p.front[4],18,uLen-16,1,3,11,col,edge);
+  c.restore();
+  c.save();localAxis(j+2);
+  gdrTuftStrip(-p.back[15]-2,10,lLen-14,-1,4,14,sh,edge);
+  gdrTuftStrip(p.front[15],16,lLen-16,1,3,10,col,edge);
+  c.restore();
+  tube(p,fur,false,0,END,0,i);
+  if(!solid){
+   c.save();localAxis(j);
+   M(12,18);Q(34,uLen*.5,20,uLen-14);Q(24,uLen*.5,6,26);shape(hi);
+   c.restore();
+  }
+  gdrFoot(j,i);
+  gdrFurCuff(j+2,lLen-10,28,15,i);
+ }
+ function gdrHead(theta,expr,inAir){
+  // Lawan sebagian kemiringan tulang belakang agar kepala tetap menatap garang ke depan.
+  const flat=!inAir&&down;
+  const rot=flat?theta:inAir?theta:theta*.22+.06;
+  const roar=expr==='shout',hurt=expr==='hurt';
+  c.save();c.translate(poseXY[10],poseXY[11]);c.rotate(rot);
+  c.translate(flat?6:20,flat?-8:-14);
+  const edge=solid?null:gdrInk;
+  // Telinga jauh lancip (terintip di atas).
+  M(2,-36);L(16,-78);L(30,-42);shape(solid?far:gdr.dark,edge,1.8);
+  // Surai/cranium bulu besar dengan gerigi menyapu ke belakang.
+  M(-22,38);Q(-54,32,-68,8);L(-86,10);L(-70,-10);L(-90,-22);L(-68,-32);
+  L(-82,-52);L(-54,-50);L(-60,-74);L(-28,-64);L(-24,-86);L(6,-68);
+  L(22,-80);L(32,-56);Q(52,-48,54,-24);Q(58,8,44,32);Q(14,48,-22,38);
+  shape(solid?near:gdr.mid,edge,2.35);
+  if(!solid){
+   M(-56,-44);Q(-24,-74,24,-54);Q(-4,-54,-36,-32);shape(gdr.hi);
+   M(-18,-68);L(-14,-82);L(6,-64);L(18,-74);L(24,-54);Q(2,-62,-18,-68);shape('#866e88');
+   M(-62,6);Q(-38,34,26,38);Q(-14,44,-54,28);shape(gdr.dark);
+  }
+  // Telinga dekat besar lancip ke samping-atas.
+  M(-18,-18);L(-56,-62);L(-42,-16);Q(-30,-4,-18,-18);
+  shape(solid?near:gdr.mid,edge,2);
+  if(!solid){
+   M(-22,-18);L(-48,-52);L(-36,-18);shape(gdr.skin,gdrInk,1.25);
+   M(-26,-20);L(-44,-44);L(-32,-22);shape(gdrSkinShade);
+  }
+  if(!solid){
+   // Wajah kulit terbuka (#87685E).
+   M(-2,-24);Q(18,-36,44,-30);Q(56,-20,56,-2);Q(58,18,46,32);
+   Q(22,40,0,28);Q(-10,12,-2,-24);
+   shape(gdr.skin,gdrInk,2.15);
+   // Bayangan pipi & rahang.
+   M(-2,2);Q(10,24,44,30);Q(20,38,0,28);Q(-9,16,-2,2);shape(gdrSkinShade);
+   // Rongga mata gelap.
+   M(6,-18);Q(28,-22,48,-12);Q(42,-2,18,-2);Q(6,-6,6,-18);shape(gdr.dark);
+   // Mata merah menyala (#F44336 + inti kuning-oranye).
+   if(hurt){
+    M(12,-10);L(42,-14);M2(14,-14,40,-7);line(gdr.eye,3.2);
+   }else{
+    M(12,-14);Q(28,-16,44,-10);Q(36,-2,18,-4);Q(10,-7,12,-14);shape(gdr.eye);
+    oval(30,-10,5.2,3.4,.12,'#FFAB40');
+    disc(31,-10.5,1.9,'#FFF176');
+   }
+   // Alis tebal gelap sangat tajam/garang.
+   M(2,-24);L(22,-32);L(50,-16);L(46,-8);L(18,-18);L(4,-14);
+   shape(gdr.dark,gdrInk,1.75);
+   // Hidung / moncong lebar.
+   M(22,-2);Q(38,-8,54,-2);Q(60,4,52,10);Q(36,12,22,7);Q(18,2,22,-2);
+   shape(gdrSkinHi,gdrInk,1.55);
+   oval(36,4,3.8,2.6,.2,gdrInk);oval(48,3.2,3.4,2.4,-.2,gdrInk);
+   // Mulut lebar & taring tajam (#F2E7C7).
+   if(roar){
+    M(8,14);Q(30,8,54,14);Q(58,28,44,40);Q(22,44,8,32);Q(2,22,8,14);
+    shape(gdrMouth,gdrInk,2.1);
+    M(16,32);Q(32,26,44,36);Q(30,42,16,32);shape(gdrTongue);
+    // Deret gigi kecil.
+    M(22,12);L(26,18);L(30,12);L(34,18);L(38,12);shape(gdr.claw,gdrInk,1.1);
+    M(22,36);L(26,30);L(30,36);L(34,30);L(38,36);shape(gdr.claw,gdrInk,1.1);
+    // 2 taring atas tajam.
+    M(14,13);L(19,27);L(24,12);shape(gdr.claw,gdrInk,1.55);
+    M(40,12);L(45,26);L(49,13);shape(gdr.claw,gdrInk,1.55);
+    // 2 taring bawah besar mencuat ke atas.
+    M(11,31);L(15,15);L(21,34);shape(gdr.claw,gdrInk,1.7);
+    M(41,35);L(47,16);L(51,32);shape(gdr.claw,gdrInk,1.7);
+   }else{
+    M(8,18);Q(30,13,52,17);Q(50,26,32,28);Q(14,28,8,18);
+    shape(gdrMouth,gdrInk,1.9);
+    // Gigi tengah.
+    M(24,16);L(27,22);L(31,16);L(35,22);L(38,16);shape(gdr.claw,gdrInk,1);
+    // 2 taring atas tajam.
+    M(17,16);L(21,26);L(25,15);shape(gdr.claw,gdrInk,1.4);
+    M(38,16);L(42,25);L(45,16);shape(gdr.claw,gdrInk,1.4);
+    // 2 taring bawah besar mencuat keluar di atas bibir.
+    M(10,24);L(13,9);L(19,26);shape(gdr.claw,gdrInk,1.65);
+    M(43,25);L(49,9);L(52,23);shape(gdr.claw,gdrInk,1.65);
+   }
+  }else if(glow){
+   M(12,-14);Q(28,-16,44,-10);Q(36,-2,18,-4);Q(10,-7,12,-14);shape(gdr.eye);
+   oval(30,-10,4.2,2.8,.12,'#FFF176');
+  }
+  c.restore();
+ }
+
  function begin(ctx,config,o,girl,isShadow,palette,body,rotation,worldFloor,lift,clock,id){
-  c=ctx;female=girl;solid=isShadow;style=palette;model=body;rig=cloth[girl?1:0];
+  c=ctx;female=girl;solid=isShadow;style=palette;model=body;rig=cloth[girl?1:0];empClip=id;
   cfg=config||presets.polos;glow=!!o.shadowEyes;
   arms=armId(cfg);legs=legId(cfg);
   armedSlot=cfg.weapon==='star_staff'||cfg.weapon==='scythe'||cfg.weapon==='cyan_sword'||cfg.weapon==='crescent_staff';
@@ -1073,6 +1676,8 @@ function install(api){
   if(!id||id==='none')return;
   if(id==='akane_dress'){winterDress();return}
   if(id==='aryasena_vest'){iceVest();return}
+  if(id==='emperor_armor'){empArmorTop();return}
+  if(id==='genderuwo_fur'){gdrTorso();return}
   if(id==='tank'){
    patch(d.tank,solid?near:RED[0].base);
    if(!solid){
@@ -1105,6 +1710,7 @@ function install(api){
  function collar(){
   if(cfg.neckwear==='akane_ribbon'){winterCollar();return}
   if(cfg.neckwear==='aryasena_scarf'){iceScarf();return}
+  if(cfg.neckwear==='emperor_collar'){empCollar();return}
   if(cfg.neckwear!=='cowl')return;
   patch(rig.collar,solid?near:cream,ink,2.1);
   if(solid)return;
@@ -1186,6 +1792,7 @@ function install(api){
   c.restore();
  }
  function behind(withTail,headDepth){
+  if(cfg.torsoTop==='genderuwo_fur')gdrBehind();
   if(cfg.outerBack==='gold_cape')cape();
   if(cfg.outerBack==='pink_wings'){wing(true);wing(false)}
   if(cfg.outerBack==='aryasena_cloak')iceCloak();
@@ -1201,12 +1808,14 @@ function install(api){
   }
  }
  function innerPalette(ix){
+  if(cfg.bottom==='emperor_fins')return empSuit[ix];
   if(cfg.bottom==='aryasena_tails')return trousers[ix];
   if(cfg.bottom==='shorts')return BLUE[ix];
   if(cfg.bottom==='andre_tails')return dark[ix];
   if(cfg.bottom==='yaya_skirt'||cfg.bottom==='akane_skirt')return shorts[ix];
   if(legs==='aryasena_set')return trousers[ix];
   if(legs==='andre_set')return dark[ix];
+  if(legs==='emperor_set')return empSuit[ix];
   return null;
  }
  function hips(){
@@ -1251,6 +1860,7 @@ function install(api){
  function bottomBack(){
   if(cfg.bottom==='akane_skirt'){prepareHem();winterSkirtBack();return}
   if(cfg.bottom==='aryasena_tails'){iceTails(true);return}
+  if(cfg.bottom==='emperor_fins'){empFins(true);return}
   const skirt=cfg.bottom==='yaya_skirt';
   if(!skirt&&cfg.bottom!=='andre_tails')return;
   prepareHem();c.save();lockPelvis();
@@ -1324,6 +1934,8 @@ function install(api){
  function bottomFront(){
   if(cfg.bottom==='akane_skirt'){winterSkirt();return}
   if(cfg.torsoTop==='akane_dress'&&(!cfg.bottom||cfg.bottom==='none'))winterBelt();
+  if(cfg.torsoTop==='emperor_armor'&&(!cfg.bottom||cfg.bottom==='none'))empBelt();
+  if(cfg.bottom==='emperor_fins'){empFins(false);return}
   if(cfg.bottom==='aryasena_tails'){iceTails(false);return}
   const skirt=cfg.bottom==='yaya_skirt';
   if(cfg.bottom==='shorts'){
@@ -1566,6 +2178,8 @@ function install(api){
   const accent=back?'#cc8737':gold,glint=back?gold:light;
   frame(j);
   if(kind==='aryasena_set'){iceLimbs(j,i,arm,p,b);return}
+  if(kind==='emperor_set'){empLimbs(j,i,arm,p,b);return}
+  if(kind==='genderuwo_set'){gdrLimbs(j,i,arm,p,b);return}
   if(kind==='akane_arms'){winterArms(j,i,p,b);return}
   if(kind==='akane_legs'){winterLegs(j,i,p,b);return}
   tube(p,knight?cloth:b,arm,0,END,knight?1.45:0,back);
@@ -1602,6 +2216,7 @@ function install(api){
  }
  function sole(p){
   if(p===bootsRed[0]||p===bootsRed[1])return '#381725';
+  if(p===empArmor[0]||p===empArmor[1])return p===empArmor[0]?'#171C2A':'#0f131f';
   if(p===armour[0]||p===armour[1])return p===armour[0]?'#0b1221':'#0a0f1e';
   return p===leather[0]?gold:p===leather[1]?'#c78b3c':p===maroon[0]?'#51203c':p===maroon[1]?'#36162d':p===BLUE[0]?'#284baf':'#1d3569';
  }
@@ -1648,7 +2263,12 @@ function install(api){
  function faceTrim(){
   if(cfg.headgear==='flower')flower();
   if(cfg.headgear==='akane_ears')bunnyEars();
+  if(cfg.headgear==='emperor_earpiece')empEarpiece();
   if(solid&&glow){
+   if(cfg.hair==='emperor'){
+    M(9,-23.6);Q(22,-20.5,37,-18);Q(28,-9.5,16,-17.2);shape(emperor.cyan);
+    M(20,-19.2);L(33,-17.4);Q(26,-14,20,-19.2);shape(emperor.hi);return;
+   }
    if(cfg.hair==='akane'){
     M(9,-24);Q(19,-20,37,-18);Q(28,-9,16,-17);shape(blush);
     M(21,-18);L(33,-17.6);Q(24,-14,21,-18);shape(fur);return;
@@ -1758,9 +2378,9 @@ function yayaHair(){
  M(-2,-8);Q(1,15,12,20);Q(3,10,3,-13);shape('#321637');
 }
 
- const drawDropped=(ctx,w,x,y,ang,sc,sh,gl)=>{if(!w||w==='none')return;c=ctx;cfg=w==='scythe'?presets.yaya:w==='cyan_sword'?presets.aryasena:w==='crescent_staff'?presets.akane:presets.andre;solid=!!sh;glow=!!gl;aim=ang;nearHand[0]=0;nearHand[1]=0;floor=9999;roll=0;airborne=false;down=false;gripping=false;const s=sc||1;c.save();c.translate(x,y);c.scale(s,s);if(w==='cyan_sword'){sword(9999,false,1)}else if(w==='crescent_staff'){moonStaff(9999,false,1)}else{const k=w==='scythe';c.rotate(ang);shaft(k);c.translate(0,-205);if(k){blade()}else{orbit(false)}starHead(k);if(!k)orbit(true)}c.restore()};A._drawAstraWeapon=drawDropped;return {begin,behind,top,collar,hips,bottomBack,bottomFront,limb,sole,faceTrim,crown,andreHair,yayaHair,iceHair,winterHair,winterLock};
+ const drawDropped=(ctx,w,x,y,ang,sc,sh,gl)=>{if(!w||w==='none')return;c=ctx;cfg=w==='scythe'?presets.yaya:w==='cyan_sword'?presets.aryasena:w==='crescent_staff'?presets.akane:presets.andre;solid=!!sh;glow=!!gl;aim=ang;nearHand[0]=0;nearHand[1]=0;floor=9999;roll=0;airborne=false;down=false;gripping=false;const s=sc||1;c.save();c.translate(x,y);c.scale(s,s);if(w==='cyan_sword'){sword(9999,false,1)}else if(w==='crescent_staff'){moonStaff(9999,false,1)}else{const k=w==='scythe';c.rotate(ang);shaft(k);c.translate(0,-205);if(k){blade()}else{orbit(false)}starHead(k);if(!k)orbit(true)}c.restore()};A._drawAstraWeapon=drawDropped;return {begin,behind,top,collar,hips,bottomBack,bottomFront,limb,sole,faceTrim,crown,andreHair,yayaHair,iceHair,winterHair,winterLock,empHair,gdrHead};
 }
-A.OutfitV2={slots,keys,presets,install,additions,frost,winter,armId,legId,gloved,fitHeight,fitWidth};
+A.OutfitV2={slots,keys,presets,install,additions,frost,winter,emperor,gdr,armId,legId,gloved,rigId,fitHeight,fitWidth};
 })(window.AHO=window.AHO||{});
 
 /* AETHER HERO / ORIGIN
@@ -1780,12 +2400,12 @@ const names = [
 const bindY=new F([0,-48,-96,-142,-174,-207]);
 /* Urutan dari tengkuk turun melewati punggung, panggul, lalu naik ke dagu.
    Setiap vertex tersimpan sebagai [x,y,bone0,weight0,bone1,weight1]. */
-function mesh(xy){
- const out=new F(xy.length*3);
+function mesh(xy,by){
+ const yr=by||bindY,out=new F(xy.length*3);
  for(let i=0,k=0;i<xy.length;i+=2,k+=6){
   const h=-xy[i+1]; let j=0;
-  while(j<4 && h>=-bindY[j+1]+19) j++;
-  let b=j===4?0:Math.max(0,Math.min(1,(h+bindY[j+1]+19)/38));
+  while(j<4 && h>=-yr[j+1]+19) j++;
+  let b=j===4?0:Math.max(0,Math.min(1,(h+yr[j+1]+19)/38));
   // Kelipatan 2^-20 membuat kedua bobot tepat terwakili di Float32.
   b=Math.round(1048576*b*b*(3-2*b))/1048576;
   out[k]=xy[i];out[k+1]=xy[i+1];out[k+2]=j;
@@ -1846,7 +2466,29 @@ function bodyData(f){
               [28,-124,37,-139,43,-124,39,-124,37,-131,33,-124])
  };
 }
-const bodies=[bodyData(0),bodyData(1)];
+// Profil proporsi rig opsional (default null = manusia 1:6 / 1:5.8 bawaan).
+const RIGS={
+ beast:{
+  id:'beast',worldScale:1.24,
+  spine:new F([56,62,60,16,16]),
+  bindY:new F([0,-56,-118,-178,-194,-210]),
+  hunch:new F([14,24,34,28,52]),
+  thigh:122,shin:114,
+  armUpper:150,armLower:142,
+  farShoulderX:24,nearShoulderX:-18,shoulderY:14,
+  footX:48,footY:20,toe:30,ballY:-10,
+  handReach:40,handFloor:-20,downY:78,hipHalf:14,
+  pyScale:.735,stanceScale:.86
+ }
+};
+// 32 vertex torso monster kekar, di-skin terhadap RIGS.beast.bindY.
+TORSO_MESH.beast=mesh([
+ -30,-210, -38,-192, -52,-176, -68,-160, -78,-138, -80,-112, -72,-84, -64,-58,
+ -58,-34, -60,-14, -66,8, -64,28, -50,42, -26,48, 4,48, 30,44,
+ 52,32, 64,12, 66,-12, 62,-38, 60,-60, 68,-84, 78,-108, 80,-130,
+ 74,-150, 62,-166, 48,-178, 36,-188, 28,-196, 20,-204, 10,-208, -10,-210
+],RIGS.beast.bindY);
+const bodies=[bodyData(0),bodyData(1),{core:TORSO_MESH.beast}];
 /* t=0.5 adalah siku atau lutut. Front dan back adalah jarak dari sumbu.
    Baris yang tepat di batas slot menjaga ukuran manset dan kelim. */
 const stations=new F([0,.04,.095,.155,.215,.28,.35,.415,.46,.485,.5,.525,.56,.60,.62,.67,.735,.81,.89,.95,.978,1]);
@@ -1867,7 +2509,13 @@ const LIMB_PROFILE={
               [18.3,19.5,20,18.8,17,16.5,15.6,14.3,13,12.4,12.8,13,13.6,14,13.8,13.4,12.5,10.6,9.2,8.5,8.6,9],armBand,18),
   leg:profile([36,38,39,38.6,36.7,32,26,21.1,18.8,18.6,18.8,18.4,16.5,14.8,14.2,13.5,12.2,11.7,10.8,10,10,10.1],
               [36,38,38,36,33,29,24,19.6,16,15.4,15,15.3,17,21.5,24,26.5,25,18.7,12.5,10.5,10.3,10.5],legBand,31)
- }
+ },
+  beast:{
+   arm:profile([42,45,46,43,39,38,36,33,30,29,29,30,34,37,38,38,35,31,26,24,23,24],
+               [40,43,44,41,38,37,35,32,29,28,28,29,33,36,37,37,34,30,25,23,22,23],armBand,38),
+   leg:profile([48,50,52,51,48,44,39,34,31,31,32,31,29,27,26,25,24,23,22,21,21,22],
+               [46,48,50,48,45,41,37,32,29,28,28,29,32,36,39,42,40,33,26,23,22,23],legBand,44)
+  }
 };
 const JOINT=10, END=stations.length-1;
 const SLOTS={shorts:new F([0,.215]),cuff:new F([.62,1]),boot:new F([.60,1])};
@@ -1889,8 +2537,8 @@ const SOLID=[paint('#0b0d14','#0b0d14','#0b0d14','#0b0d14'),paint('#222836','#22
 const poseXY=new F(44), mat=new F(20), coreXY=new F(TORSO_MESH.male.length/3), workXY=new F(128);
 const front=new F(100),back=new F(100),edgeShade=new F(100),raw=new F(100);
 const NONE={};
-const frost=A.OutfitV2.frost,winter=A.OutfitV2.winter;
-let c, female, solid, gear, hair, yayaStyle, iceStyle, winterStyle, style, data, unit;
+const frost=A.OutfitV2.frost,winter=A.OutfitV2.winter,emperor=A.OutfitV2.emperor,gdr=A.OutfitV2.gdr;
+let c, female, solid, gear, hair, yayaStyle, iceStyle, winterStyle, empStyle, gdrStyle, beastBody, activeRig, style, data, unit;
 let x0,y0,x1,y1,x2,y2,ux,uy,vx,vy,cross,dot,turn,lenU,lenV;
 let nFront,nBack,nShade;
 function line(color,w){c.strokeStyle=color;c.lineWidth=w;c.stroke()}
@@ -1913,10 +2561,11 @@ function contour(a,n,col,ink,w){
  c.closePath();fill(col);if(ink && !solid)line(ink,w);
 }
 function transforms(){
+ const yr=activeRig?activeRig.bindY:bindY;
  for(let i=0;i<5;i++){
   const a=2*i,k=4*i, dx=poseXY[a+2]-poseXY[a],dy=poseXY[a+3]-poseXY[a+1];
   const norm=sqrt(dx*dx+dy*dy),s=norm>.0001?dx/norm:0,h=norm>.0001?-dy/norm:1;
-  mat[k]=h;mat[k+1]=s;mat[k+2]=poseXY[a]+s*bindY[i];mat[k+3]=poseXY[a+1]-h*bindY[i];
+  mat[k]=h;mat[k+1]=s;mat[k+2]=poseXY[a]+s*yr[i];mat[k+3]=poseXY[a+1]-h*yr[i];
  }
 }
 // Pegas per aktor. Indeks 0..3 berisi offset dan laju, 4..7 riwayat spineUpper.
@@ -1983,6 +2632,7 @@ function patch(m,col,ink,w){const n=skin(m,workXY);contour(workXY,n,col,ink,w)}
 function torso(){
  const p=style[0],d=data;
  const count=skin(d.core,coreXY);
+ if(beastBody){clothes.top();return}
  contour(coreXY,count,p.base,null,0);
  if(!solid){
   patch(d.back,p.shade);patch(d.neck,p.shade);patch(d.chest,p.shade);
@@ -2289,13 +2939,13 @@ function projectedLeg(j,far){
  for(let i=0;i<4;i++)poseXY[j+2+i*2]=savedLegX[i];
 }
 function limb(j,far,arm){
- const profileSet=female?LIMB_PROFILE.female:LIMB_PROFILE.male;
+ const profileSet=activeRig?LIMB_PROFILE.beast:female?LIMB_PROFILE.female:LIMB_PROFILE.male;
  const p=arm?profileSet.arm:profileSet.leg;
  clothes.limb(j,far,arm,p);
 }
 /* Perakitan dilakukan sekali. Semua buffer dan fungsi dipakai ulang antarmodel. */
 const clothes=A.OutfitV2.install({elastic,mesh,skin,panel,patch,contour,lineEdge,paint,fill,line,disc,curve,shape,oval,
- M,B,Q,L,tube,foot,fist,frame,poseXY,mat,workXY,bodies,RED,BLUE,SOLID,END,hem,cuff,boot,LIMB_PROFILE});
+ M,B,Q,L,tube,foot,fist,frame,poseXY,mat,workXY,bodies,RED,BLUE,SOLID,END,hem,cuff,boot,LIMB_PROFILE,RIGS,TORSO_MESH});
 /* Profil 78°. Kepala, rambut, dan mata memakai koordinat lokal kepala.
    Primitive berikut langsung meneruskan angka ke Canvas, tanpa array per pose. */
 function M(x,y){c.beginPath();c.moveTo(x,y)}
@@ -2324,11 +2974,11 @@ function eye(p){
  M(-10,-4);B(-6,-6,6,-5,10,-1.6);L(9,.3);Q(.5,-2.2,-8,-1.5);shape('#e0dce9');
  // Iris tampak samping dengan bidang cahaya bawah dan dua pantulan.
  oval(3.55,.65,5.3,5.98,-.14,k);
- oval(3.6,.8,4.48,5.18,-.14,winterStyle?winter.crimson:iceStyle?frost.teal:m?'#323265':'#a21d67');
+ oval(3.6,.8,4.48,5.18,-.14,winterStyle?winter.crimson:iceStyle?frost.teal:empStyle?emperor.blue:m?'#323265':'#a21d67');
  M(-.32,1.5);B(1.5,3.5,5.4,3.2,8,.1);B(8.4,3.3,6.7,6.05,4.4,6.05);
- Q(.98,5.95,-.32,1.5);shape(winterStyle?winter.blush:iceStyle?frost.cyan:m?'#8388e2':'#ff70ad');
- oval(4,.15,2.65,4.14,-.13,winterStyle?winter.plum:iceStyle?frost.navy:m?'#191a40':'#4a123e');
- M(1.4,4.2);Q(4,5.8,6.9,3.45);Q(4.3,6.85,1.4,4.2);shape(winterStyle?winter.fur:iceStyle?frost.ice:m?'#c1d4ff':'#ffd1df');
+ Q(.98,5.95,-.32,1.5);shape(winterStyle?winter.blush:iceStyle?frost.cyan:empStyle?emperor.cyan:m?'#8388e2':'#ff70ad');
+ oval(4,.15,2.65,4.14,-.13,winterStyle?winter.plum:iceStyle?frost.navy:empStyle?emperor.suit:m?'#191a40':'#4a123e');
+ M(1.4,4.2);Q(4,5.8,6.9,3.45);Q(4.3,6.85,1.4,4.2);shape(winterStyle?winter.fur:iceStyle?frost.ice:empStyle?emperor.hi:m?'#c1d4ff':'#ffd1df');
  disc(1.55,-1.75,1.55,winterStyle?winter.fur:'#ffffff');disc(6.6,2.62,.78,'#ffffff');
  // Bulu mata atas meruncing, tepi bawah terbuka.
  M(-14.8,-7.8);Q(-10.5,-6.1,-7.3,-6.7);
@@ -2360,8 +3010,9 @@ function ear(p){
  line(p.detail,1.32);
 }
 function drawHead(){
- const p=style[0],m=!female,ink=p.ink;
- const theta=atan2(mat[17],mat[16]),top=m?-68:-73;
+ const theta=atan2(mat[17],mat[16]);
+ if(gdrStyle){clothes.gdrHead(theta,expression,inFlight);return}
+ const p=style[0],m=!female,ink=p.ink,top=m?-68:-73;
  c.save();c.translate(poseXY[10],poseXY[11]);c.rotate(theta);
  if(female){c.translate(0,5);c.scale(.954,1)}
  // Dahi lebih pendek sekitar 9%, garis pipi mulus hingga dagu.
@@ -2404,12 +3055,12 @@ function drawHead(){
    c.save();
    if(!inFlight&&theta<-1.2){c.translate(6.5,0);c.scale(.87,1)}
    clothes.iceHair();c.restore();
-  }else if(winterStyle)clothes.winterHair();else if(yayaStyle)clothes.yayaHair();else clothes.andreHair(!inFlight&&theta<-1.2);
+  }else if(winterStyle)clothes.winterHair();else if(empStyle)clothes.empHair(!inFlight&&theta<-1.2);else if(yayaStyle)clothes.yayaHair();else clothes.andreHair(!inFlight&&theta<-1.2);
   if(solid){disc(-11,-3.5,8,p.base);if(winterStyle)clothes.winterLock()}
   else{
    ear(p);
    // Jambang di depan telinga.
-   if(winterStyle)clothes.winterLock();else if(!yayaStyle){M(-5,-17);Q(-8,-10,-2,-4);Q(-2,-10,3,-22);shape(iceStyle?frost.navy:'#211e30')}
+   if(winterStyle)clothes.winterLock();else if(!yayaStyle){M(-5,-17);Q(-8,-10,-2,-4);Q(-2,-10,3,-22);shape(iceStyle?frost.navy:empStyle?emperor.shadow:'#211e30')}
    else{M(-5,-20);Q(-6,-4,1,10);L(.9,-22);shape('#412052')}
   }
  }
@@ -2508,9 +3159,11 @@ function spinCut(x,y,p,narrow,t,armed,a,b,edge){
 function smear(o,cfg,id,t,yaw,front){
  if(o.smear===false||o.smear===0)return;
  const staff=cfg.weapon==='star_staff',blade=cfg.weapon==='scythe',sword=cfg.weapon==='cyan_sword',moon=cfg.weapon==='crescent_staff',armed=staff||blade||sword||moon;
- const a=solid?'#0b0d14':moon?winter.fur:sword?frost.ice:staff?'#F9C251':blade?'#FFF5F8':'#E2E8F0';
- const b=solid?'#0b0d14':moon?winter.blush:sword?frost.cyan:staff?'#A855F7':blade?'#EC4899':'#8bcafa';
- const edge=moon?(solid?(o.shadowEyes?winter.blush:null):winter.gold):solid&&o.shadowEyes?(sword?frost.cyan:blade?'#EC4899':staff?'#F9C251':'#fff2d7'):null;
+ const empFx=!armed&&(cfg.hair==='emperor'||cfg.torsoTop==='emperor_armor'||cfg.bottom==='emperor_fins'||cfg.arms==='emperor'||cfg.arms==='emperor_set');
+ const gdrFx=!armed&&(cfg.hair==='genderuwo'||cfg.torsoTop==='genderuwo_fur'||A.OutfitV2.rigId(cfg)==='beast');
+ const a=solid?'#0b0d14':moon?winter.fur:sword?frost.ice:staff?'#F9C251':blade?'#FFF5F8':gdrFx?gdr.eye:empFx?emperor.hi:'#E2E8F0';
+ const b=solid?'#0b0d14':moon?winter.blush:sword?frost.cyan:staff?'#A855F7':blade?'#EC4899':gdrFx?gdr.mid:empFx?emperor.cyan:'#8bcafa';
+ const edge=moon?(solid?(o.shadowEyes?winter.blush:null):winter.gold):gdrFx?(solid?(o.shadowEyes?gdr.eye:null):gdr.eye):empFx?(solid?(o.shadowEyes?emperor.cyan:null):emperor.blue):solid&&o.shadowEyes?(sword?frost.cyan:blade?'#EC4899':staff?'#F9C251':'#fff2d7'):null;
  const gain=o.fxWeight===undefined?1:o.fxWeight;
  let x=poseXY[0],y=poseXY[1];
  if(id===6||Math.abs(yaw)<.48){
@@ -2533,7 +3186,7 @@ function smear(o,cfg,id,t,yaw,front){
   const power=strength(t,.374,.453,.548,.637)*gain;
   if(power<=.015)return;
   const angle=Number.isFinite(o.weaponAngle)?o.weaponAngle:0;
-  const length=sword?290:armed?249:0,k=(female?18:22)/(female?85:90);
+  const length=sword?290:armed?249:gdrFx?55:0,k=activeRig?(36/activeRig.armLower):(female?18:22)/(female?85:90);
   const hx=poseXY[42]+(poseXY[42]-poseXY[40])*k+length*sin(angle);
   const hy=poseXY[43]+(poseXY[43]-poseXY[41])*k-length*cos(angle);
   x=poseXY[38];y=poseXY[39];
@@ -2565,7 +3218,7 @@ function airLeg(j,k,front){
 function airAccent(cfg,p){
  const w=cfg.weapon;
  return w==='scythe'?'#EC4899':w==='cyan_sword'?frost.cyan:w==='crescent_staff'?winter.blush:w==='star_staff'?'#F9C251':
-  p.accent||(cfg.hair==='yaya'?'#EC4899':cfg.hair==='aryasena'?frost.cyan:cfg.hair==='akane'?winter.blush:'#F9C251');
+  p.accent||(cfg.hair==='yaya'?'#EC4899':cfg.hair==='aryasena'?frost.cyan:cfg.hair==='akane'?winter.blush:cfg.hair==='genderuwo'||cfg.torsoTop==='genderuwo_fur'?gdr.eye:cfg.hair==='emperor'||cfg.torsoTop==='emperor_armor'?emperor.cyan:'#F9C251');
 }
 function airFloor(o,x,y,aura,accent){
  const h=Math.min(1,Math.max(0,hoverY/100)),k=flightBlend,ink=solid?'#0b0d14':accent;
@@ -2593,7 +3246,7 @@ function flightStep(o,cfg,id){
  airTime=Number.isFinite(o.time)?o.time:s&&s[11]&&Number.isFinite(o.deltaTime)?s[10]+dt:(o.phase||0)*TAU/(speed||1);
  hoverY=((b.height??p.height??34)+sin(airTime*speed)*(b.bobAmp??p.bobAmp??5))*flightBlend;
  if(s){s[9]=flightBlend;s[10]=airTime;s[11]=1;s[12]=hoverY}
- const floor=Number.isFinite(o.groundY)?o.groundY:id===5?poseXY[1]+50:special?0:Math.max(poseXY[19],poseXY[35])+8;
+ const floor=Number.isFinite(o.groundY)?o.groundY:id===5?poseXY[1]+(activeRig?activeRig.downY:50):special?0:Math.max(poseXY[19],poseXY[35])+(activeRig?-activeRig.ballY:8);
  if(flightBlend>.01&&o.palette!=='focus'&&o.palette!=='inactive')airFloor(o,poseXY[0],floor,b.aura??p.aura??'ring',b.accent||airAccent(cfg,p));
  if(flightBlend>.05&&b.poseOverride!==false&&(id===0||id===1||id===4)){
   const k=flightBlend*(o.fxWeight??1);airLeg(12,k,true);airLeg(28,k,false);
@@ -2603,23 +3256,27 @@ function flightStep(o,cfg,id){
 }
 // Pose mandiri. Angka sudut anggota tubuh diukur dari sumbu vertikal.
 function airBone(p,j,a,l){p[j]=p[j-2]+sin(a)*l;p[j+1]=p[j-1]+cos(a)*l}
-function airPose(p,sex,id,t,facing,armed){
+function airPose(p,sex,id,t,facing,armed,rp){
  const dash=id===9,g=sex==='female',u=sin(TAU*t),v=cos(TAU*t),r=PI/180;
- const tilt=dash?35-3*v:-4+1.6*u,shoulder=dash?34-2*v:3+u;
- p[0]=dash?-18-34*v:-8+3*u;p[1]=dash?-257+13*u:-344+2*v;
- airBone(p,2,tilt*r,-48);airBone(p,4,(tilt-2)*r,-48);airBone(p,6,(tilt+2)*r,-46);
- airBone(p,8,shoulder*r,-32);airBone(p,10,(dash?9:2+u)*r,-33);
+ const sp=rp?rp.spine:null,hu=rp?rp.hunch:null;
+ const tilt=(dash?35-3*v:-4+1.6*u)+(hu?hu[0]:0),shoulder=(dash?34-2*v:3+u)+(hu?hu[3]:0);
+ p[0]=dash?-18-34*v:-8+3*u;p[1]=(dash?-257+13*u:-344+2*v)*(rp?rp.pyScale:1);
+ airBone(p,2,tilt*r,sp?-sp[0]:-48);airBone(p,4,(tilt-2+(hu?hu[1]-hu[0]:0))*r,sp?-sp[1]:-48);
+ airBone(p,6,(tilt+2+(hu?hu[2]-hu[0]:0))*r,sp?-sp[2]:-46);
+ airBone(p,8,shoulder*r,sp?-sp[3]:-32);airBone(p,10,((dash?9:2+u)+(hu?hu[4]:0))*r,sp?-sp[4]:-33);
+ const th=rp?rp.thigh:148,sh=rp?rp.shin:146,fx=rp?rp.footX:38,fy=rp?rp.footY:16,tl=rp?rp.toe:25;
+ const au=rp?rp.armUpper:g?96:101,al=rp?rp.armLower:g?85:90,hh=rp?rp.hipHalf:8;
  for(let j=12;j<=28;j+=16){
-  const far=j===12,d=far?8:-8,a=shoulder*r,s=far?(g?14:17):(g?-8:-10),y=g?2:-4;
+  const far=j===12,d=far?hh:-hh,a=shoulder*r,s=far?(rp?rp.farShoulderX:g?14:17):(rp?rp.nearShoulderX:g?-8:-10),y=rp?rp.shoulderY:g?2:-4;
   p[j]=p[0]+d*cos(tilt*r);p[j+1]=p[1]+d*sin(tilt*r);
-  airBone(p,j+2,((dash?far?-31:-58:far?55:-6)+3*u)*r,148);
-  airBone(p,j+4,((dash?far?-73:-78:far?-12:-34)+3*v)*r,146);
+  airBone(p,j+2,((dash?far?-31:-58:far?55:-6)+3*u)*r,th);
+  airBone(p,j+4,((dash?far?-73:-78:far?-12:-34)+3*v)*r,sh);
   const toe=(dash?134:far?49:65)*r;
-  p[j+6]=p[j+4]+38*cos(toe)-16*sin(toe);p[j+7]=p[j+5]+38*sin(toe)+16*cos(toe);
-  p[j+8]=p[j+6]+25*cos(toe);p[j+9]=p[j+7]+25*sin(toe);
+  p[j+6]=p[j+4]+fx*cos(toe)-fy*sin(toe);p[j+7]=p[j+5]+fx*sin(toe)+fy*cos(toe);
+  p[j+8]=p[j+6]+tl*cos(toe);p[j+9]=p[j+7]+tl*sin(toe);
   p[j+10]=p[6]+s*cos(a)-y*sin(a);p[j+11]=p[7]+s*sin(a)+y*cos(a);
-  airBone(p,j+12,((dash?far?81:-86:far?13:armed?32:-26)+3*u)*r,g?96:101);
-  airBone(p,j+14,((dash?far?116:-48:far?52:armed?90:15)+3*v)*r,g?85:90);
+  airBone(p,j+12,((dash?far?81:-86:far?13:armed?32:-26)+3*u)*r,au);
+  airBone(p,j+14,((dash?far?116:-48:far?52:armed?90:15)+3*v)*r,al);
  }
  if(facing===-1)for(let i=0;i<44;i+=2)p[i]=-p[i];
  return p;
@@ -2663,17 +3320,20 @@ function bindEngine(ctx,joints,outfitConfig,opt){
  const item=outfitConfig||NONE;
  const legacy=opt===undefined&&typeof item!=='string'&&item.torsoTop===undefined&&item.outerBack===undefined&&
     item.weapon===undefined&&item.arms===undefined&&item.legs===undefined&&item.limbs===undefined&&item.headgear===undefined&&item.neckwear===undefined&&item.bottom===undefined&&
-    item.hair!=='akane'&&item.hair!=='aryasena'&&item.hair!=='yaya'&&item.hair!=='andre'&&item.hair!=='botak';
+    item.hair!=='genderuwo'&&item.hair!=='emperor'&&item.hair!=='akane'&&item.hair!=='aryasena'&&item.hair!=='yaya'&&item.hair!=='andre'&&item.hair!=='botak';
  const o=(legacy?item:opt)||NONE,scale=o.scale>0?o.scale:1,face=o.facing===-1?-1:1;
  const presets=A.OutfitV2.presets;
  const cfg=legacy?(o.gear?presets.gear:presets.polos):typeof item==='string'?(presets[item]||presets.polos):item;
  c=ctx;female=(o.sex||o.gender)==='female';solid=!!o.shadow;
  const legs=A.OutfitV2.legId(cfg);
- gear=!!(cfg.bottom&&cfg.bottom!=='none')||legs==='andre_set'||legs==='aryasena_set';
- hair=legacy?(o.hair===true||o.hair===1||o.hair==='preview'):(cfg.hair==='andre'||cfg.hair==='yaya'||cfg.hair==='aryasena'||cfg.hair==='akane');
+ gear=!!(cfg.bottom&&cfg.bottom!=='none')||legs==='andre_set'||legs==='aryasena_set'||legs==='emperor_set'||legs==='genderuwo_set';
+ hair=legacy?(o.hair===true||o.hair===1||o.hair==='preview'):(cfg.hair==='andre'||cfg.hair==='yaya'||cfg.hair==='aryasena'||cfg.hair==='akane'||cfg.hair==='emperor'||cfg.hair==='genderuwo');
  yayaStyle=legacy?female:cfg.hair==='yaya';
- iceStyle=cfg.hair==='aryasena';winterStyle=cfg.hair==='akane';
- data=bodies[female?1:0];unit=o.screenScale>0?o.screenScale:scale;
+ iceStyle=cfg.hair==='aryasena';winterStyle=cfg.hair==='akane';empStyle=cfg.hair==='emperor';gdrStyle=cfg.hair==='genderuwo';
+ activeRig=RIGS[A.OutfitV2.rigId(cfg)]||null;
+ if(activeRig)female=false;
+ beastBody=!!activeRig&&cfg.torsoTop==='genderuwo_fur';
+ data=activeRig?bodies[2]:bodies[female?1:0];unit=o.screenScale>0?o.screenScale:scale;
  style=solid?SOLID:(female&&femaleTones[o.palette||'manekin']||PALETTES[o.palette]||PALETTES.manekin);
  const packed=typeof joints.length==='number';
  for(let i=0;i<22;i++){
@@ -2727,7 +3387,7 @@ function bindEngine(ctx,joints,outfitConfig,opt){
  c.restore();return true;
 }
 A.bindEngine=bindEngine;A.JOINTS=names;A.TORSO_MESH=TORSO_MESH;A.LIMB_PROFILE=LIMB_PROFILE;
-A.PALETTES=PALETTES;A.SLOTS=SLOTS;A.BIND_Y=bindY;
+A.PALETTES=PALETTES;A.SLOTS=SLOTS;A.BIND_Y=bindY;A.RIGS=RIGS;
 })(window.AHO=window.AHO||{});
 // === [AHO_SKINNED_RENDERER_END] ===
 
