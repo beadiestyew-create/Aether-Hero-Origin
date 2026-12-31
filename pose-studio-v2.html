@@ -80,10 +80,28 @@
           </div>
           <div class="seg grid-3" id="sourceSeg">
             <button type="button" class="seg-btn active" data-source="vector"><span>Vektor Lama</span></button>
+            <button type="button" class="seg-btn" data-source="skinned_v2"><span>Skinned V2</span></button>
             <button type="button" class="seg-btn" data-source="cutout_male"><span>Manekin Pria</span></button>
             <button type="button" class="seg-btn" data-source="cutout_female"><span>Manekin Wanita</span></button>
             <button type="button" class="seg-btn" data-source="cutout_andre"><span>Andre</span></button>
             <button type="button" class="seg-btn" data-source="cutout_yaya"><span>Yaya Killer</span></button>
+          </div>
+        </div>
+
+        <div class="panel-block" id="skinnedV2Panel" style="display:none">
+          <div class="panel-head">
+            <span class="panel-title">Astra Skinned V2</span>
+          </div>
+          <div class="seg grid-3" id="skinnedPresetSeg">
+            <button type="button" class="seg-btn active" data-skinned-preset="polos"><span>Polos</span></button>
+            <button type="button" class="seg-btn" data-skinned-preset="andre"><span>Andre</span></button>
+            <button type="button" class="seg-btn" data-skinned-preset="yaya"><span>Yaya Killer</span></button>
+            <button type="button" class="seg-btn" data-skinned-preset="aryasena"><span>Aryasena</span></button>
+            <button type="button" class="seg-btn" data-skinned-preset="akane"><span>Akane</span></button>
+          </div>
+          <div class="seg" id="skinnedToggleSeg" style="margin-top:6px">
+            <button type="button" class="seg-btn" id="btnSkinnedShadow"><span>Shadow: Off</span></button>
+            <button type="button" class="seg-btn" id="btnSkinnedShadowEyes"><span>Mata Shadow: Off</span></button>
           </div>
         </div>
 
@@ -220,6 +238,7 @@
   <script src="js/render-weapons-v2.js"></script>
   <script src="js/cutout-data-v2.js"></script>
   <script src="js/render-cutout-v2.js"></script>
+  <script src="js/render-skinned-body-v2.js"></script>
   <script>
     (function () {
       'use strict';
@@ -232,6 +251,11 @@
       const WeapV2 = window.AHO.RenderWeaponsV2;
       const CutoutData = window.AHO.CutoutDataV2;
       const CutoutV2 = window.AHO.RenderCutoutV2;
+      const SkinnedV2 = window.AHO.SkinnedAdapterV2;
+      const OutfitV2 = window.AHO.OutfitV2;
+      const skinnedV2Panel = document.getElementById('skinnedV2Panel');
+      const btnSkinnedShadow = document.getElementById('btnSkinnedShadow');
+      const btnSkinnedShadowEyes = document.getElementById('btnSkinnedShadowEyes');
 
       const canvas = document.getElementById('studioCanvas');
       const ctx = canvas.getContext('2d');
@@ -320,7 +344,11 @@
 
       // State
       const state = {
-        renderSource: 'vector', // 'vector' | 'cutout_male' | 'cutout_female'
+        renderSource: 'vector', // 'vector' | 'skinned_v2' | 'cutout_male' | 'cutout_female'
+        skinnedPreset: 'polos',
+        skinnedShadow: false,
+        skinnedShadowEyes: false,
+        skinnedResetFlag: false,
         renderMode: 'hero', // 'hero' | 'mannequin' | 'rig' | 'combo'
         theme: 'classic', // 'classic' | 'shadow'
         rigMode: 'male', // 'male' | 'female' | 'both'
@@ -387,7 +415,8 @@
           weaponLen: 0.42,
           skel: Skel.createSkeletonState(),
           hair: Skel.createSpringChain(prop.hairNodes, 20, { damping: 0.89, gravity: 760, windX: -120 }),
-          cape: Skel.createSpringChain(prop.capeNodes, 26, { damping: 0.90, gravity: 720, windX: -200 })
+          cape: Skel.createSpringChain(prop.capeNodes, 26, { damping: 0.90, gravity: 720, windX: -200 }),
+          skinnedBodyState: SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null
         };
       }
 
@@ -469,6 +498,7 @@
       }
 
       function resetSprings() {
+        state.skinnedResetFlag = true;
         ['male', 'female'].forEach((k) => {
           actors[k].hair.initialized = false;
           actors[k].cape.initialized = false;
@@ -918,8 +948,36 @@
             WeapV2.clearSmearTrail(item.actor.smearTrail);
           }
 
+          let drewSkinned = false;
+          if (src === 'skinned_v2' && SkinnedV2 && state.renderMode !== 'rig') {
+            const presetCfg = (OutfitV2 && OutfitV2.presets && OutfitV2.presets[state.skinnedPreset]) || 'polos';
+            drewSkinned = SkinnedV2.render(ctx, item.actor.skel, presetCfg, {
+              sex: item.actor.bodyType,
+              facing: item.actor.facing,
+              groundY: floorY,
+              spinYaw: 0,
+              shadowMode: state.skinnedShadow,
+              shadowEyes: state.skinnedShadowEyes,
+              smearVfx: state.layers.smear,
+              expression: 'auto',
+              phase: player.t,
+              time: now * 0.001,
+              deltaTime: springDt,
+              bodyState: item.actor.skinnedBodyState,
+              resetSpring: state.skinnedResetFlag
+            });
+            if (drewSkinned && item.label) {
+              ctx.save();
+              ctx.font = '700 11px ui-monospace, Menlo, monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = state.skinnedShadow ? '#1e293b' : '#f5c442';
+              ctx.fillText(`SKINNED V2 · ${state.skinnedPreset.toUpperCase()}`, item.actor.skel.root.x, floorY + 22);
+              ctx.restore();
+            }
+          }
+
           let drewCutout = false;
-          if (isCutoutSource && CutoutV2 && state.renderMode !== 'rig') {
+          if (!drewSkinned && isCutoutSource && CutoutV2 && state.renderMode !== 'rig') {
             cutoutOpts.facing = item.actor.facing;
             cutoutOpts.mode = isShadowTheme ? 'shadow' : 'normal';
             cutoutOpts.debug = state.renderMode === 'combo';
@@ -949,7 +1007,7 @@
             }
           }
 
-          if (!drewCutout && (state.renderMode === 'hero' || state.renderMode === 'mannequin' || state.renderMode === 'combo')) {
+          if (!drewSkinned && !drewCutout && (state.renderMode === 'hero' || state.renderMode === 'mannequin' || state.renderMode === 'combo')) {
             const drawOpts = {
               theme: state.theme,
               showSpring: state.layers.spring,
@@ -997,6 +1055,7 @@
             ctx.restore();
           }
         }
+        state.skinnedResetFlag = false;
         ctx.restore();
 
         // Update UI readouts
@@ -1044,14 +1103,19 @@
       }
 
       function setSourceUI(src) {
-        const next = (src === 'cutout_male' || src === 'cutout_female' || src === 'cutout_andre' || src === 'cutout_yaya')
+        const next = (src === 'skinned_v2' || src === 'cutout_male' || src === 'cutout_female' || src === 'cutout_andre' || src === 'cutout_yaya')
           ? src
           : 'vector';
         state.renderSource = next;
         document.querySelectorAll('#sourceSeg .seg-btn').forEach((b) => {
           b.classList.toggle('active', b.getAttribute('data-source') === next);
         });
-        if (next === 'cutout_male' && state.rigMode !== 'both') {
+        if (skinnedV2Panel) {
+          skinnedV2Panel.style.display = next === 'skinned_v2' ? '' : 'none';
+        }
+        if (next === 'skinned_v2') {
+          rigBadge.textContent = state.rigMode === 'both' ? 'DUAL SKINNED V2' : `SKINNED V2 · ${state.skinnedPreset.toUpperCase()}`;
+        } else if (next === 'cutout_male' && state.rigMode !== 'both') {
           state.rigMode = 'male';
           rigBadge.textContent = 'CUT-OUT PRIA';
         } else if (next === 'cutout_female' && state.rigMode !== 'both') {
@@ -1085,6 +1149,34 @@
         setSourceUI(val);
         resetSprings();
       });
+
+      bindSegmented('skinnedPresetSeg', 'skinned-preset', (val) => {
+        state.skinnedPreset = val;
+        if (val === 'yaya' || val === 'akane') state.rigMode = 'female';
+        else if (val === 'andre' || val === 'aryasena') state.rigMode = 'male';
+        document.querySelectorAll('#rigSeg .seg-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-rig') === state.rigMode);
+        });
+        if (state.renderSource === 'skinned_v2') {
+          rigBadge.textContent = `SKINNED V2 · ${val.toUpperCase()}`;
+        }
+        resetSprings();
+      });
+
+      if (btnSkinnedShadow) {
+        btnSkinnedShadow.addEventListener('click', () => {
+          state.skinnedShadow = !state.skinnedShadow;
+          btnSkinnedShadow.classList.toggle('active', state.skinnedShadow);
+          btnSkinnedShadow.querySelector('span').textContent = state.skinnedShadow ? 'Shadow: On' : 'Shadow: Off';
+        });
+      }
+      if (btnSkinnedShadowEyes) {
+        btnSkinnedShadowEyes.addEventListener('click', () => {
+          state.skinnedShadowEyes = !state.skinnedShadowEyes;
+          btnSkinnedShadowEyes.classList.toggle('active', state.skinnedShadowEyes);
+          btnSkinnedShadowEyes.querySelector('span').textContent = state.skinnedShadowEyes ? 'Mata Shadow: On' : 'Mata Shadow: Off';
+        });
+      }
 
       bindSegmented('renderModeSeg', 'render-mode', (val) => {
         state.renderMode = val;
