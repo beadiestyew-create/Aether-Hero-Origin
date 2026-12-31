@@ -3,19 +3,36 @@
 ## Identitas & Visi
 - **Proyek:** Aether Hero: Origin (reboot orisinal dari Aether Hero V1).
 - **Fokus Utama:** Animasi bela diri 2D ekstra luwes dan berbobot ala *Shadow Fight* menggunakan **Skeleton V2** (tulang belakang multi-ruas, IK kaki, *foot roll*).
-- **Roster Awal (Vertical Slice):** Hanya **2 karakter orisinal wujud Base**:
+- **Roster resmi (`RosterV2`, stats/HUD):** Tetap **2 karakter orisinal wujud Base**:
   1. **Andre (Base)** — `T2`, Mastery `S (4)`, Sorcery `V (5)`, senjata `star_staff` Lv 3, `zoner`, `flight`.
   2. **Yaya Killer (Base)** — `T3`, Mastery `B (2)`, Sorcery `III (3)`, senjata `scythe` Lv 2, `assassin`, `hybrid`.
-- **Dilarang:** Menambahkan karakter Marvel/DC, `Aryasena`, atau varian (`God of All`, `Tiaranoir`) pada fase *vertical slice* ini.
+- **Dilarang:** Menambahkan karakter Marvel/DC atau varian (`God of All`, `Tiaranoir`) pada fase *vertical slice* ini. `Aryasena` dan `Yukishiro Akane` baru berupa preset visual; jangan tambahkan ke `RosterV2` tanpa persetujuan pemilik.
 
 ## Aturan Arsitektur & Kode
-- **Stack:** Vanilla JS murni + HTML5 Canvas 2D + CSS (tanpa *bundler*, tanpa *framework*, 100% *offline-ready*).
+- **Stack:** Vanilla JS murni + HTML5 Canvas 2D + CSS (tanpa *bundler*, tanpa *framework*). Jangan buat `package.json`, npm, atau linter.
+- **Deploy:** Vercel auto-deploy file statis. **Dilarang membuat `vercel.json`** (pernah membuat deploy ditolak).
+- **Offline/PWA:** Masih *planned*; `sw.js` dan manifest belum ada.
 - **Orientasi:** *Landscape-only* sejak awal (target uji utama `844×390` dan `1280×720`).
-- **Performa:** **0 `ctx.shadowBlur` aktif**, hindari alokasi `createLinearGradient()`/array baru di dalam loop render (gunakan cache `WeakMap` berbatas), jaga keseimbangan `ctx.save()`/`ctx.restore()`.
+- **Performa:** **0 `ctx.shadowBlur` aktif**, hindari alokasi array/objek baru per frame, jaga keseimbangan `ctx.save()`/`ctx.restore()`.
 - **UI:** Jangan gunakan tag `<select>`/`<option>` di HTML (gunakan *segmented button* / grid). Tema visual navy-kuning *slanted*. Potret `.webp` `512×512` dipakai di avatar/profil/grid/HUD ala *Tekken*; *spotlight* dan arena memakai renderer Canvas JS *live* (kecuali diputuskan lain pada tahap UI).
-- **Storage & Cache:** Gunakan key baru yang terpisah dari V1 (mis. `aether_origin_v1_*`) dan `CACHE_NAME` baru di `sw.js`.
+- **Aset lama:** `assets/art/*_portrait.webp` dan `*_full.webp` masih dipakai HUD arena dan `roster-v2.js`; tahan sampai migrasi ke `assets/portraits/`.
+- **Storage & Cache:** Gunakan key baru yang terpisah dari V1 (mis. `aether_origin_v1_*`) dan `CACHE_NAME` baru saat `sw.js` dibuat.
 - **Single Source of Truth:** Semua *hitbox*, `bodyRadius`, `meleeReach`, `getBeamOrigin`, dan *afterimage* wajib membaca **Skeleton V2** melalui `RigAdapter` — jangan membuat angka geometri *hardcoded* terpisah.
 - **Git:** Pastikan `git config user.name` dan `user.email` cocok dengan akun pemilik repo GitHub (bukan `web-flow`) agar preview Vercel tidak diblokir.
+
+## Status Visual Skinned V2
+- **4 preset hero:** `Andre`, `Yaya Killer`, `Aryasena`, `Yukishiro Akane`.
+- **9 slot modular:** `hair`, `headgear`, `neckwear`, `torsoTop`, `outerBack`, `bottom`, `arms`, `legs`, `weapon`.
+- **Aturan render (Pure Canvas 2D):** 0 gambar pada karakter tempur, 0 `ctx.shadowBlur`, 0 `ctx.filter`, 0 `createLinearGradient`, 0 `ctx.clip()`, 0 alokasi per frame, `save`/`restore` seimbang 1:1, 0 `<select>`.
+- Renderer vektor lama (`RenderBodyV2`/`RenderHeroV2`) tetap dipertahankan sebagai fallback.
+
+## Alur Kerja Astra
+- `Origin_SkinnedBody_Studio_v8.html` **wajib tetap standalone**: file ini bahan lampiran untuk upgrade ke versi berikutnya (`v9+`).
+- `js/render-skinned-body-v2.js` adalah ekstrak 1:1 blok `AHO_SKINNED_RENDERER_START..END` ditambah adapter `SkinnedAdapterV2`. **Dilarang dipecah atau diformat ulang.**
+- Di dalam blok Astra pada file JS tersebut ada **3 patch repo** yang tidak ada di `v8`. Saat upgrade versi Astra, terapkan ulang ketiganya agar tidak tertimpa:
+  1. **`weaponAngle`:** `o.weaponAngle` eksplisit tetap dihormati saat pose `down` (rebah).
+  2. **Jubah `Knockdown`:** `down` hanya aktif bila tubuh dekat lantai (`nearFloor`), dengan penanganan lantai saat `groundY` tidak diberikan.
+  3. **Ekspor `A._drawAstraWeapon`:** fungsi `drawDropped`, dipakai `SkinnedAdapterV2.drawDroppedWeapon` untuk senjata jatuh.
 
 ## Peta Referensi
 - `docs/SKELETON_V2_BLUEPRINT.md` — Spesifikasi resmi rig, proporsi, IK, format klip V2, dan `RigAdapter`.
