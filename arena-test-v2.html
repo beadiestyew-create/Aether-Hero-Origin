@@ -77,6 +77,33 @@
         <button type="button" class="ctrl-btn" id="btnSwap"><span>Tukar</span></button>
       </div>
 
+      <div class="ctrl-group" id="rendererGroup" style="flex-wrap: wrap;">
+        <button type="button" class="ctrl-btn active" data-renderer="skinned"><span>Skinned V2</span></button>
+        <button type="button" class="ctrl-btn" data-renderer="legacy"><span>Lama</span></button>
+      </div>
+
+      <div class="ctrl-group" id="p1PresetGroup" style="flex-wrap: wrap;">
+        <span style="font-size:10px;opacity:0.75;padding:0 4px;">P1</span>
+        <button type="button" class="ctrl-btn active" data-preset="andre"><span>Andre</span></button>
+        <button type="button" class="ctrl-btn" data-preset="yaya"><span>Yaya</span></button>
+        <button type="button" class="ctrl-btn" data-preset="aryasena"><span>Aryasena</span></button>
+        <button type="button" class="ctrl-btn" data-preset="akane"><span>Akane</span></button>
+      </div>
+
+      <div class="ctrl-group" id="p2PresetGroup" style="flex-wrap: wrap;">
+        <span style="font-size:10px;opacity:0.75;padding:0 4px;">P2</span>
+        <button type="button" class="ctrl-btn" data-preset="andre"><span>Andre</span></button>
+        <button type="button" class="ctrl-btn active" data-preset="yaya"><span>Yaya</span></button>
+        <button type="button" class="ctrl-btn" data-preset="aryasena"><span>Aryasena</span></button>
+        <button type="button" class="ctrl-btn" data-preset="akane"><span>Akane</span></button>
+      </div>
+
+      <div class="ctrl-group" id="shadowGroup" style="flex-wrap: wrap;">
+        <span style="font-size:10px;opacity:0.75;padding:0 4px;">Shadow</span>
+        <button type="button" class="ctrl-btn active" data-shadow="off"><span>Off</span></button>
+        <button type="button" class="ctrl-btn" data-shadow="on"><span>On</span></button>
+      </div>
+
       <div class="key-hint" id="keyHint">P1: A/D · W · S · J atk · K dash · L guard · U sig · I ult · M sfx</div>
     </div>
 
@@ -99,6 +126,7 @@
 
   <!-- Scripts V2 -->
   <script src="js/skeleton-v2.js"></script>
+  <script src="js/render-skinned-body-v2.js"></script>
   <script src="js/anim-v2.js"></script>
   <script src="js/clips-core-v2.js"></script>
   <script src="js/clips-combat-v2.js"></script>
@@ -130,6 +158,9 @@
       const BodyV2 = AHO.RenderBodyV2;
       const HeroV2 = AHO.RenderHeroV2;
       const WeapV2 = AHO.RenderWeaponsV2;
+      const SkinnedV2 = AHO.SkinnedAdapterV2;
+      const OutfitV2 = AHO.OutfitV2;
+      const PRESET_SEX = { andre: 'male', yaya: 'female', aryasena: 'male', akane: 'female' };
 
       const canvas = document.getElementById('arenaCanvas');
       const ctx = canvas.getContext('2d');
@@ -172,6 +203,10 @@
         speed: 1,
         equalized: false,
         theme: 'classic',
+        renderer: 'skinned',
+        p1Preset: 'andre',
+        p2Preset: 'yaya',
+        shadowMode: false,
         showHitbox: false,
         swapped: false,
         sfxOn: !(AudioV2 && AudioV2.isMuted()),
@@ -190,14 +225,24 @@
       const fx = EffectsV2.createSystem();
       let duel = null;
       let visuals = { p1: null, p2: null };
+      let lastFrameDt = 0;
 
       function createVisualState(fighter) {
         const h = (fighter.skel && fighter.skel.worldHeight) || Skel.BASE_HEIGHT * fighter.scale;
         return {
           hair: Skel.createSpringChain(4, h * 0.068, { damping: 0.84, gravity: h * 3.0 }),
           cape: Skel.createSpringChain(5, h * 0.082, { damping: 0.86, gravity: h * 3.8 }),
-          smear: WeapV2.createSmearTrail()
+          smear: WeapV2.createSmearTrail(),
+          bodyState: SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null,
+          resetSpring: true
         };
+      }
+
+      function resetBodyState(slot) {
+        const v = visuals[slot];
+        if (!v) return;
+        v.bodyState = SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null;
+        v.resetSpring = true;
       }
 
       function onEngineEvent(ev) {
@@ -425,9 +470,18 @@
         }
       }
 
+      function isSkinnedShadowActive() {
+        return ui.renderer === 'skinned' && ui.shadowMode && Boolean(SkinnedV2);
+      }
+
       function drawArenaBackdrop() {
         const w = ui.viewW;
         const h = ui.viewH;
+        if (isSkinnedShadowActive()) {
+          ctx.fillStyle = '#d9cfc1';
+          ctx.fillRect(0, 0, w, h);
+          return;
+        }
         ctx.fillStyle = ui.theme === 'shadow' ? '#0b1224' : '#081024';
         ctx.fillRect(0, 0, w, h);
         ctx.fillStyle = ui.theme === 'shadow' ? 'rgba(245,196,66,0.06)' : 'rgba(56,189,248,0.04)';
@@ -447,10 +501,11 @@
 
       function drawWorldFloorAndWalls() {
         const fy = EngineV2.FLOOR_Y;
-        ctx.fillStyle = ui.theme === 'shadow' ? '#0f172a' : '#0d1833';
+        const shadowBg = isSkinnedShadowActive();
+        ctx.fillStyle = shadowBg ? '#cbbda8' : (ui.theme === 'shadow' ? '#0f172a' : '#0d1833');
         ctx.fillRect(0, fy, EngineV2.WORLD_W, EngineV2.WORLD_H - fy + 260);
 
-        ctx.strokeStyle = 'rgba(245,196,66,0.14)';
+        ctx.strokeStyle = shadowBg ? 'rgba(11,13,20,0.16)' : 'rgba(245,196,66,0.14)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (let x = EngineV2.WALL_PAD; x <= EngineV2.WORLD_W - EngineV2.WALL_PAD; x += 80) {
@@ -463,14 +518,14 @@
         }
         ctx.stroke();
 
-        ctx.strokeStyle = '#f5c442';
+        ctx.strokeStyle = shadowBg ? '#0b0d14' : '#f5c442';
         ctx.lineWidth = 2.5;
         ctx.beginPath();
         ctx.moveTo(EngineV2.WALL_PAD, fy);
         ctx.lineTo(EngineV2.WORLD_W - EngineV2.WALL_PAD, fy);
         ctx.stroke();
 
-        ctx.fillStyle = 'rgba(245,196,66,0.16)';
+        ctx.fillStyle = shadowBg ? 'rgba(11,13,20,0.12)' : 'rgba(245,196,66,0.16)';
         ctx.fillRect(0, 0, EngineV2.WALL_PAD, fy);
         ctx.fillRect(EngineV2.WORLD_W - EngineV2.WALL_PAD, 0, EngineV2.WALL_PAD, fy);
       }
@@ -520,28 +575,59 @@
         drawFootRing(f);
         const clip = Anim.getClip(f.clipId);
         const tNorm = f.animPlayer ? f.animPlayer.t : 0;
-        if (clip && f.state === 'attack') {
-          WeapV2.drawSmearForActor(ctx, vis.smear, f, clip, tNorm, {
-            enabled: true,
-            weaponId: f.weapon,
-            theme: ui.theme,
-            paused: ui.paused
+
+        let drewSkinned = false;
+        if (ui.renderer === 'skinned' && SkinnedV2) {
+          const presetKey = f.side === 'p2' ? ui.p2Preset : ui.p1Preset;
+          const presetCfg = (OutfitV2 && OutfitV2.presets && OutfitV2.presets[presetKey]) || presetKey;
+          const sex = PRESET_SEX[presetKey] || 'male';
+          drewSkinned = SkinnedV2.render(ctx, f.skel, presetCfg, {
+            facing: f.facing,
+            groundY: EngineV2.FLOOR_Y,
+            clipId: f.clipId,
+            phase: tNorm,
+            time: duel.time,
+            deltaTime: lastFrameDt,
+            velocityX: f.vx || 0,
+            spinYaw: f.spinYaw || (f.skel && f.skel.spinYaw) || 0,
+            sex: sex,
+            shadowMode: ui.shadowMode,
+            shadowEyes: ui.shadowMode,
+            smearVfx: true,
+            expression: 'auto',
+            bodyState: vis.bodyState,
+            resetSpring: Boolean(vis.resetSpring)
           });
-        } else {
-          WeapV2.clearSmearTrail(vis.smear);
+          if (drewSkinned) {
+            vis.resetSpring = false;
+            WeapV2.clearSmearTrail(vis.smear);
+          }
         }
 
-        HeroV2.drawHero(ctx, f.skel, f.hero || f.id, {
-          theme: ui.theme,
-          showSpring: true,
-          hairChain: vis.hair,
-          capeChain: vis.cape,
-          floorY: EngineV2.FLOOR_Y,
-          time: duel.time
-        });
+        if (!drewSkinned) {
+          if (clip && f.state === 'attack') {
+            WeapV2.drawSmearForActor(ctx, vis.smear, f, clip, tNorm, {
+              enabled: true,
+              weaponId: f.weapon,
+              theme: ui.theme,
+              paused: ui.paused
+            });
+          } else {
+            WeapV2.clearSmearTrail(vis.smear);
+          }
 
-        if (f.weapon && f.weapon !== 'none') {
-          WeapV2.drawWeapon(ctx, f.skel, f.weapon, { theme: ui.theme });
+          HeroV2.drawHero(ctx, f.skel, f.hero || f.id, {
+            theme: ui.theme,
+            showSpring: true,
+            hairChain: vis.hair,
+            capeChain: vis.cape,
+            floorY: EngineV2.FLOOR_Y,
+            time: duel.time
+          });
+
+          if (f.weapon && f.weapon !== 'none') {
+            WeapV2.drawWeapon(ctx, f.skel, f.weapon, { theme: ui.theme });
+          }
         }
 
         if (ui.showHitbox) {
@@ -597,6 +683,7 @@
         if (!ui.paused && duel) {
           applyHumanInput();
           const scaledDt = rawDt * ui.speed;
+          lastFrameDt = scaledDt;
           const subSteps = scaledDt > 0.02 ? 2 : 1;
           const subDt = scaledDt / subSteps;
           for (let i = 0; i < subSteps; i++) {
@@ -607,6 +694,7 @@
           updateCamera(rawDt);
           syncHud();
         } else if (duel) {
+          lastFrameDt = 0;
           updateCamera(rawDt);
         }
 
@@ -676,6 +764,46 @@
       btnThemeClassic.addEventListener('click', () => setTheme('classic'));
       btnThemeShadow.addEventListener('click', () => setTheme('shadow'));
 
+      function syncPresetButtons(groupSel, val) {
+        document.querySelectorAll(groupSel + ' .ctrl-btn').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-preset') === val);
+        });
+      }
+
+      document.querySelectorAll('#rendererGroup .ctrl-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.renderer = btn.getAttribute('data-renderer') === 'legacy' ? 'legacy' : 'skinned';
+          document.querySelectorAll('#rendererGroup .ctrl-btn').forEach((b) => b.classList.toggle('active', b === btn));
+          if (ui.renderer === 'skinned') {
+            resetBodyState('p1');
+            resetBodyState('p2');
+          }
+        });
+      });
+
+      document.querySelectorAll('#p1PresetGroup .ctrl-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.p1Preset = btn.getAttribute('data-preset') || 'andre';
+          syncPresetButtons('#p1PresetGroup', ui.p1Preset);
+          resetBodyState('p1');
+        });
+      });
+
+      document.querySelectorAll('#p2PresetGroup .ctrl-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.p2Preset = btn.getAttribute('data-preset') || 'yaya';
+          syncPresetButtons('#p2PresetGroup', ui.p2Preset);
+          resetBodyState('p2');
+        });
+      });
+
+      document.querySelectorAll('#shadowGroup .ctrl-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          ui.shadowMode = btn.getAttribute('data-shadow') === 'on';
+          document.querySelectorAll('#shadowGroup .ctrl-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
       const btnHitbox = document.getElementById('btnHitbox');
       btnHitbox.addEventListener('click', () => {
         ui.showHitbox = !ui.showHitbox;
@@ -686,6 +814,11 @@
 
       document.getElementById('btnSwap').addEventListener('click', () => {
         ui.swapped = !ui.swapped;
+        const tmp = ui.p1Preset;
+        ui.p1Preset = ui.p2Preset;
+        ui.p2Preset = tmp;
+        syncPresetButtons('#p1PresetGroup', ui.p1Preset);
+        syncPresetButtons('#p2PresetGroup', ui.p2Preset);
         initDuel();
       });
 
@@ -696,6 +829,30 @@
         setState(opts) {
           const o = opts || {};
           if (o.theme) setTheme(o.theme);
+          if (o.renderer) {
+            ui.renderer = o.renderer === 'legacy' ? 'legacy' : 'skinned';
+            document.querySelectorAll('#rendererGroup .ctrl-btn').forEach((b) => {
+              b.classList.toggle('active', b.getAttribute('data-renderer') === ui.renderer);
+            });
+            resetBodyState('p1');
+            resetBodyState('p2');
+          }
+          if (o.p1Preset) {
+            ui.p1Preset = o.p1Preset;
+            syncPresetButtons('#p1PresetGroup', ui.p1Preset);
+            resetBodyState('p1');
+          }
+          if (o.p2Preset) {
+            ui.p2Preset = o.p2Preset;
+            syncPresetButtons('#p2PresetGroup', ui.p2Preset);
+            resetBodyState('p2');
+          }
+          if (o.shadowMode != null) {
+            ui.shadowMode = Boolean(o.shadowMode);
+            document.querySelectorAll('#shadowGroup .ctrl-btn').forEach((b) => {
+              b.classList.toggle('active', (b.getAttribute('data-shadow') === 'on') === ui.shadowMode);
+            });
+          }
           if (o.showHitbox != null) {
             ui.showHitbox = Boolean(o.showHitbox);
             btnHitbox.classList.toggle('toggle-on', ui.showHitbox);
@@ -745,6 +902,7 @@
           if (!duel) return;
           const n = Math.max(1, Number(frames) || 1);
           const stepDt = Number(dt) || (1 / 60);
+          lastFrameDt = stepDt;
           for (let i = 0; i < n; i++) {
             duel.step(stepDt);
             updateVisualSprings(stepDt);
