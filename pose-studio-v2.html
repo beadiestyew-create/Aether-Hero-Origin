@@ -950,7 +950,7 @@
           if (!item.actor.smearTrail) {
             item.actor.smearTrail = WeapV2.createSmearTrail();
           }
-          if (state.layers.smear && activeClip) {
+          if (src !== 'skinned_v2' && state.layers.smear && activeClip) {
             WeapV2.drawSmearForActor(ctx, item.actor.smearTrail, item.actor, activeClip, player.t, {
               enabled: state.layers.smear,
               weaponId: state.weapon,

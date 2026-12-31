@@ -467,7 +467,7 @@ function install(api){
   const id=o.clipId;
   if(!Number.isFinite(o.weaponAngle)&&!A.weaponAngle&&id>=0&&id<8)aim=fallback[id];
   aim+=(moon?moonOffsets[id]:offsets[id])||0;
-  if(down)aim=PI*.5-.018;
+  if(down&&!Number.isFinite(o.weaponAngle))aim=PI*.5-.018;
   gripping=(id===1||id===2)&&!down&&!airborne;
   if(!gripping)return;
   // IK untuk dua tangan bekerja pada salinan internal sendi dan menjaga
@@ -1033,12 +1033,23 @@ function install(api){
   airborne=Math.abs(roll)>.00001&&Math.abs(roll-TAU)>.00001;
   gripping=o.clipId===2;
   airLag=airborne?sin(roll*.5):0;
-  down=!airborne&&mat[1]<-.88;floor=Number.isFinite(o.groundY)?o.groundY:Math.max(poseXY[19],poseXY[35])+8;
-  if(down&&!Number.isFinite(o.groundY))floor=poseXY[1]+50;
+  floor=Number.isFinite(o.groundY)?o.groundY:Math.max(poseXY[19],poseXY[35])+8;
+  const pelvisH=floor-poseXY[1],neckH=floor-poseXY[9];
+  const hasGround=Number.isFinite(o.groundY);
+  const bodyH=Math.max(pelvisH,neckH);
+  const nearFloor=!hasGround||bodyH<118;
+  down=!airborne&&mat[1]<-.88&&nearFloor;
+  if(down&&!hasGround)floor=poseXY[1]+50;
   aim=Number.isFinite(o.weaponAngle)?o.weaponAngle:
     Number.isInteger(o.clipId)&&A.weaponAngle?A.weaponAngle(o.clipId,o.phase||0):
     down?PI*.5:.31+.15*atan2(poseXY[43]-poseXY[41],poseXY[42]-poseXY[40]);
-  if(down)aim=PI*.5+.012;
+  if(down){
+   const flatAim=PI*.5+.012;
+   if(Number.isFinite(o.weaponAngle)&&hasGround){
+    const flatT=Math.max(0,Math.min(1,(118-bodyH)/48))*Math.max(0,Math.min(1,(-mat[1]-.88)/.10));
+    aim+=atan2(sin(flatAim-aim),cos(flatAim-aim))*flatT;
+   }else aim=flatAim;
+  }
   if(cfg.weapon==='cyan_sword'||cfg.weapon==='crescent_staff')setGripPose(o,cfg.weapon==='crescent_staff');
   if(airborne)aim+=roll;
  }
