@@ -2633,12 +2633,33 @@ A.PALETTES=PALETTES;A.SLOTS=SLOTS;A.BIND_Y=bindY;
 'use strict';
 const JOINTS_OUT = new Float32Array(44);
 const BIND_TORSO = Math.abs((A.BIND_Y && A.BIND_Y[4]) || 174);
+const NECK_BIND_LEN = Math.abs(((A.BIND_Y && A.BIND_Y[5]) !== undefined ? A.BIND_Y[5] : -207) - ((A.BIND_Y && A.BIND_Y[4]) !== undefined ? A.BIND_Y[4] : -174));
+const NEUTRAL_TORSO_RATIO = { male: 0.275, female: 0.265 };
+const SH_PULL = 0.70;
+const SH_BIND = {
+ male: { nearFwd: -8.2, nearDown: -7.0, farFwd: 17.4, farDown: 1.6 },
+ female: { nearFwd: -8.2, nearDown: -0.6, farFwd: 12.6, farDown: 6.3 }
+};
+const CLIP_ID_MAP = {
+ idle_stance: 0, idle_breath: 0, walk_fwd: 0, walk_back: 0, walk_loop: 0, run_fwd: 0, dash_fwd: 0, staff_idle: 0, scythe_idle: 0,
+ guard_hold: 1, parry_snap: 1,
+ crouch_hold: 2, crouch_test: 2,
+ kick_snap: 3, unarmed_1: 3, unarmed_2: 3, staff_1: 3, scythe_1: 3,
+ overhead_swing: 4, unarmed_3: 4, staff_3: 4, scythe_3: 4,
+ knockdown: 5, hit_stagger: 5,
+ spin_slash: 6, staff_2: 6, scythe_2: 6,
+ salto_flip: 7, jump_air: 7, getup_flip: 7
+};
 function validPt(p) { return p && Number.isFinite(p.x) && Number.isFinite(p.y); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 function setJ(idx, x, y) { const k = idx * 2; JOINTS_OUT[k] = x; JOINTS_OUT[k + 1] = y; }
 function setBall(idx, ankle, toe, ball) {
  if (validPt(ball)) { setJ(idx, ball.x, ball.y); return; }
  setJ(idx, lerp(ankle.x, toe.x, 0.68), lerp(ankle.y, toe.y, 0.68));
+}
+function resolveClipId(id) {
+ if (Number.isInteger(id) && id >= 0 && id < 8) return id;
+ return typeof id === 'string' && Object.prototype.hasOwnProperty.call(CLIP_ID_MAP, id) ? CLIP_ID_MAP[id] : 0;
 }
 function mapOutfit(presetOrCfg) {
  const presets = A.OutfitV2 && A.OutfitV2.presets;
@@ -2654,23 +2675,44 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
  const p = skel.pelvis, w = skel.waist, ch = skel.chest, n = skel.neck, h = skel.head;
  if (!validPt(p) || !validPt(n) || !validPt(h)) return false;
  const o = opt || {};
+ const sex = o.sex || skel.bodyType || 'male';
+ const isFemale = sex === 'female';
  const torsoLen = Math.hypot(n.x - p.x, n.y - p.y);
- const scale = torsoLen > 1 ? torsoLen / BIND_TORSO : (o.scale > 0 ? o.scale : 1);
+ const neutralTorso = skel.worldHeight > 1 ? skel.worldHeight * (isFemale ? NEUTRAL_TORSO_RATIO.female : NEUTRAL_TORSO_RATIO.male) : torsoLen;
+ const scale = neutralTorso > 1 ? neutralTorso / BIND_TORSO : (o.scale > 0 ? o.scale : 1);
  const facing = o.facing === -1 ? -1 : (o.facing === 1 ? 1 : (skel.facing === -1 ? -1 : 1));
  const waist = validPt(w) ? w : { x: lerp(p.x, n.x, 0.273), y: lerp(p.y, n.y, 0.273) };
  const chest = validPt(ch) ? ch : { x: lerp(p.x, n.x, 0.691), y: lerp(p.y, n.y, 0.691) };
+ const sU_x = lerp(chest.x, n.x, 0.40), sU_y = lerp(chest.y, n.y, 0.40);
  setJ(0, p.x, p.y);
  setJ(1, waist.x, waist.y);
  setJ(2, lerp(waist.x, chest.x, 0.67), lerp(waist.y, chest.y, 0.67));
- setJ(3, lerp(chest.x, n.x, 0.40), lerp(chest.y, n.y, 0.40));
+ setJ(3, sU_x, sU_y);
  setJ(4, n.x, n.y);
- setJ(5, h.x, h.y);
+ // Place joints[5] at Astra's neck-top bind distance (33 * scale) along neck->head
+ const hdx = h.x - n.x, hdy = h.y - n.y;
+ const hLen = Math.hypot(hdx, hdy);
+ const hux = hLen > 1e-4 ? hdx / hLen : 0;
+ const huy = hLen > 1e-4 ? hdy / hLen : -1;
+ setJ(5, n.x + hux * NECK_BIND_LEN * scale, n.y + huy * NECK_BIND_LEN * scale);
+ // Pull shoulders proportionally toward Astra's spineUpper bind anchors
+ const sdx = n.x - sU_x, sdy = n.y - sU_y;
+ const sLen = Math.hypot(sdx, sdy);
+ const suX = sLen > 1e-4 ? sdx / sLen : 0;
+ const suY = sLen > 1e-4 ? sdy / sLen : -1;
+ const downX = -suX, downY = -suY;
+ const fwdX = -suY * facing, fwdY = suX * facing;
+ const sh = isFemale ? SH_BIND.female : SH_BIND.male;
+ const farAx = sU_x + (fwdX * sh.farFwd + downX * sh.farDown) * scale;
+ const farAy = sU_y + (fwdY * sh.farFwd + downY * sh.farDown) * scale;
+ const nearAx = sU_x + (fwdX * sh.nearFwd + downX * sh.nearDown) * scale;
+ const nearAy = sU_y + (fwdY * sh.nearFwd + downY * sh.nearDown) * scale;
  setJ(6, skel.hipB.x, skel.hipB.y);
  setJ(7, skel.kneeB.x, skel.kneeB.y);
  setJ(8, skel.ankleB.x, skel.ankleB.y);
  setBall(9, skel.ankleB, skel.toeB, skel.ballB);
  setJ(10, skel.toeB.x, skel.toeB.y);
- setJ(11, skel.shoulderB.x, skel.shoulderB.y);
+ setJ(11, lerp(skel.shoulderB.x, farAx, SH_PULL), lerp(skel.shoulderB.y, farAy, SH_PULL));
  setJ(12, skel.elbowB.x, skel.elbowB.y);
  setJ(13, skel.wristB.x, skel.wristB.y);
  setJ(14, skel.hipF.x, skel.hipF.y);
@@ -2678,11 +2720,10 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
  setJ(16, skel.ankleF.x, skel.ankleF.y);
  setBall(17, skel.ankleF, skel.toeF, skel.ballF);
  setJ(18, skel.toeF.x, skel.toeF.y);
- setJ(19, skel.shoulderF.x, skel.shoulderF.y);
+ setJ(19, lerp(skel.shoulderF.x, nearAx, SH_PULL), lerp(skel.shoulderF.y, nearAy, SH_PULL));
  setJ(20, skel.elbowF.x, skel.elbowF.y);
  setJ(21, skel.wristF.x, skel.wristF.y);
  const cfg = mapOutfit(outfitConfig);
- const sex = o.sex || skel.bodyType || 'male';
  const bindOpt = {
   sex: sex,
   facing: facing,
@@ -2699,7 +2740,7 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
   time: Number.isFinite(o.time) ? o.time : 0,
   deltaTime: Number.isFinite(o.deltaTime) ? o.deltaTime : 0,
   velocityX: Number.isFinite(o.velocityX) ? o.velocityX : 0,
-  clipId: o.clipId,
+  clipId: resolveClipId(o.clipId),
   bodyState: o.bodyState,
   resetSpring: !!o.resetSpring,
   debugSkeleton: !!o.debugSkeleton,
@@ -2711,6 +2752,9 @@ A.SkinnedAdapterV2 = {
  render: renderFromSkeletonV2,
  createBodyState: A.createBodyState,
  mapOutfit: mapOutfit,
- BIND_TORSO: BIND_TORSO
+ resolveClipId: resolveClipId,
+ CLIP_ID_MAP: CLIP_ID_MAP,
+ BIND_TORSO: BIND_TORSO,
+ NECK_BIND_LEN: NECK_BIND_LEN
 };
 })(window.AHO = window.AHO || {});

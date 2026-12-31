@@ -960,6 +960,7 @@
               shadowEyes: state.skinnedShadowEyes,
               smearVfx: state.layers.smear,
               expression: 'auto',
+              clipId: state.clipId,
               phase: player.t,
               time: now * 0.001,
               deltaTime: springDt,
@@ -970,7 +971,7 @@
               ctx.save();
               ctx.font = '700 11px ui-monospace, Menlo, monospace';
               ctx.textAlign = 'center';
-              ctx.fillStyle = state.skinnedShadow ? '#1e293b' : '#f5c442';
+              ctx.fillStyle = state.skinnedShadow ? '#0b0d14' : '#f5c442';
               ctx.fillText(`SKINNED V2 · ${state.skinnedPreset.toUpperCase()}`, item.actor.skel.root.x, floorY + 22);
               ctx.restore();
             }
