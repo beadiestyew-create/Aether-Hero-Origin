@@ -33,7 +33,7 @@
   });
 
   const BASE_CD = Object.freeze({
-    basic: 0.34,
+    basic: 0.42,
     dash: 0.92,
     jump: 0.16,
     parry: 1.55
@@ -706,7 +706,7 @@
             if (attacker && !attacker.weaponThrown && attacker.homeWeapon && attacker.homeWeapon !== 'none' && this.rng() < 0.30) {
               this._dropWeapon(attacker);
             }
-            this.hitstop = Math.max(this.hitstop, 0.055);
+            this.hitstop = Math.max(this.hitstop, 0.072);
             this._emit('parry', { side: target.side, attacker: attacker ? attacker.side : null, x: tc.x, y: tc.y });
             return { hit: false, reason: 'parry', dmg: 0 };
           }
@@ -790,15 +790,15 @@
       this.metrics.hits += 1;
 
       const pushSign = attX <= target.x ? 1 : -1;
-      const kbBase = isHeavy ? 360 : 190;
-      const kbMul = guardMul < 1 ? 0.32 : 1.0;
+      const kbBase = isHeavy ? 440 : (isCrit ? 320 : 250);
+      const kbMul = guardMul < 1 ? 0.45 : 1.0;
       const kbX = pushSign * kbBase * kbMul;
       const kbY = (isHeavy && cleanHit) ? -290 : 0;
 
       if (cleanHit) {
         if (isHeavy) {
           this._startKnockdown(target, kbX, kbY);
-          this.hitstop = Math.max(this.hitstop, isCrit ? 0.075 : 0.058);
+          this.hitstop = Math.max(this.hitstop, isCrit ? 0.084 : 0.072);
         } else {
           target.vx = kbX;
           target.hitstunTimer = isCrit ? 0.36 : 0.28;
@@ -806,12 +806,15 @@
           target.attack = null;
           this._setClip(target, 'hit_stagger');
           if (isCrit) {
-            this.hitstop = Math.max(this.hitstop, 0.052);
+            this.hitstop = Math.max(this.hitstop, 0.068);
             this._emit('impactFrame', { dur: 0.045, dark: true });
+          } else {
+            this.hitstop = Math.max(this.hitstop, 0.040);
           }
         }
       } else {
         target.vx = kbX;
+        this.hitstop = Math.max(this.hitstop, 0.034);
         this._emit('guard', { side: target.side, dmg: Math.round(dmg), x: tc.x, y: tc.y });
       }
 
@@ -867,7 +870,7 @@
           a.stats.clashes += 1;
           b.stats.clashes += 1;
           this.metrics.clashes += 1;
-          this.hitstop = Math.max(this.hitstop, 0.062);
+          this.hitstop = Math.max(this.hitstop, 0.068);
           this._emit('clash', { x: (ac.x + bc.x) * 0.5, y: (ac.y + bc.y) * 0.5 });
           return;
         }
@@ -918,8 +921,8 @@
       const dist = Math.abs(opp.x - f.x);
       const dir = opp.x >= f.x ? 1 : -1;
       const idealRange = f.archetype === 'zoner'
-        ? fb.meleeReach * 0.96
-        : (f.archetype === 'assassin' ? fb.meleeReach * 0.78 : fb.meleeReach * 0.86);
+        ? fb.meleeReach * 1.04
+        : (f.archetype === 'assassin' ? fb.meleeReach * 0.86 : fb.meleeReach * 0.94);
 
       // Hold off attacking knocked-down opponent
       if (opp.state === 'knockdown' || opp.state === 'getup') {
@@ -938,7 +941,7 @@
         const guardProb = 0.28 + (f.mastery || 0) * 0.08 + (f.archetype === 'zoner' ? 0.08 : 0);
         if (this.rng() < guardProb) {
           ai.guardTimer = 0.34 + this.rng() * 0.24;
-          ai.thinkTimer = 0.22;
+          ai.thinkTimer = 0.26;
           out.guard = true;
           return out;
         }
@@ -959,17 +962,21 @@
           if (f.attack.step < 2 && f.attack.elapsed >= f.attack.cancelOn * 0.8) {
             out.attack = true;
           } else if (f.attack.step === 2 && f.attack.elapsed >= f.attack.duration * 0.75) {
-            ai.retreatTimer = 0.38 + this.rng() * 0.35;
+            ai.retreatTimer = 0.55 + this.rng() * 0.45;
+            ai.thinkTimer = 0.34 + this.rng() * 0.26;
           }
           return out;
         }
         if (f.basicCd <= 0 && ai.thinkTimer <= 0) {
           out.attack = true;
-          ai.thinkTimer = 0.14 + this.rng() * 0.16;
+          ai.thinkTimer = 0.38 + this.rng() * 0.34;
+          if (dist < idealRange * 0.85 && this.rng() < 0.28) {
+            ai.retreatTimer = 0.28 + this.rng() * 0.28;
+          }
           return out;
         }
-        // Small spacing micro-adjustment
-        if (dist < idealRange * 0.55) out.moveX = -dir * 0.55;
+        // Footsies micro-adjustment to hold weapon-tip distance
+        if (dist < idealRange * 0.80) out.moveX = -dir * 0.78;
         return out;
       }
 
@@ -1202,7 +1209,7 @@
       if (a.state === 'knockdown' || b.state === 'knockdown' || a.dead || b.dead) return;
       if (Math.abs(a.y - b.y) > 95) return;
 
-      const minDist = (this.Rig.getBounds(a).radius + this.Rig.getBounds(b).radius) * 1.15;
+      const minDist = (this.Rig.getBounds(a).radius + this.Rig.getBounds(b).radius) * 1.58;
       const dx = b.x - a.x;
       const dist = Math.abs(dx);
       if (dist < minDist) {

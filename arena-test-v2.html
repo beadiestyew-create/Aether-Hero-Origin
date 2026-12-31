@@ -227,12 +227,164 @@
       let visuals = { p1: null, p2: null };
       let lastFrameDt = 0;
 
+      const TRAIL_MAX = 7;
+      const TRAIL_COLORS = {
+        andre: { core: '#F9C251', edge: '#A855F7' },
+        yaya: { core: '#FFF5F8', edge: '#EC4899' },
+        aryasena: { core: '#F5F7FF', edge: '#4FD7FF' },
+        akane: { core: '#F0D9D2', edge: '#DF465F' }
+      };
+
+      function createTrailState() {
+        return {
+          tipX: new Float32Array(TRAIL_MAX),
+          tipY: new Float32Array(TRAIL_MAX),
+          baseX: new Float32Array(TRAIL_MAX),
+          baseY: new Float32Array(TRAIL_MAX),
+          count: 0,
+          head: 0,
+          prevTipX: 0,
+          prevTipY: 0,
+          hasPrev: false
+        };
+      }
+
+      function resetTrailState(tr) {
+        if (!tr) return;
+        tr.count = 0;
+        tr.head = 0;
+        tr.hasPrev = false;
+      }
+
+      function copyOutfitScratch(dst, src, disarmed) {
+        dst.hair = src.hair;
+        dst.headgear = src.headgear;
+        dst.neckwear = src.neckwear;
+        dst.torsoTop = src.torsoTop;
+        dst.outerBack = src.outerBack;
+        dst.bottom = src.bottom;
+        dst.arms = src.arms;
+        dst.legs = src.legs;
+        dst.weapon = disarmed ? 'none' : src.weapon;
+        return dst;
+      }
+
+      function updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed) {
+        const tr = vis.trail;
+        const pal = TRAIL_COLORS[presetKey];
+        if (!tr || !pal || isDisarmed) {
+          resetTrailState(tr);
+          return;
+        }
+        const sk = f.skel;
+        const tip = sk.weaponTipF;
+        const grip = sk.weaponGripF;
+        if (!tip || !grip || !Number.isFinite(tip.x) || !Number.isFinite(tip.y)) {
+          resetTrailState(tr);
+          return;
+        }
+        const maxY = EngineV2.FLOOR_Y + 4;
+        const tx = tip.x;
+        const ty = tip.y > maxY ? maxY : tip.y;
+        const bxRaw = grip.x + (tip.x - grip.x) * 0.35;
+        const byRaw = grip.y + (tip.y - grip.y) * 0.35;
+        const by = byRaw > maxY ? maxY : byRaw;
+
+        const isActiveAtk = f.state === 'attack' && f.attack &&
+          f.attack.elapsed >= f.attack.hitOn * 0.55 &&
+          f.attack.elapsed <= f.attack.hitOff + 0.09;
+
+        const freezing = ui.paused || lastFrameDt <= 0 || (duel && duel.hitstop > 0);
+        if (!freezing) {
+          let speed = 0;
+          if (tr.hasPrev) {
+            speed = Math.hypot(tx - tr.prevTipX, ty - tr.prevTipY) / lastFrameDt;
+          }
+          tr.prevTipX = tx;
+          tr.prevTipY = ty;
+          tr.hasPrev = true;
+
+          if (isActiveAtk || speed > 260) {
+            const idx = (tr.head + 1) % TRAIL_MAX;
+            tr.head = idx;
+            tr.tipX[idx] = tx;
+            tr.tipY[idx] = ty;
+            tr.baseX[idx] = bxRaw;
+            tr.baseY[idx] = by;
+            if (tr.count < TRAIL_MAX) tr.count += 1;
+          } else if (tr.count > 0) {
+            tr.count -= 1;
+          }
+        }
+
+        const n = tr.count;
+        if (n < 2) return;
+
+        const shadowOn = isSkinnedShadowActive();
+        ctx.save();
+        ctx.beginPath();
+        // Forward along tip arc (newest -> oldest)
+        for (let i = 0; i < n; i++) {
+          const idx = (tr.head - i + TRAIL_MAX) % TRAIL_MAX;
+          if (i === 0) ctx.moveTo(tr.tipX[idx], tr.tipY[idx]);
+          else ctx.lineTo(tr.tipX[idx], tr.tipY[idx]);
+        }
+        // Return along tapered base arc (oldest -> newest)
+        for (let i = n - 1; i >= 0; i--) {
+          const idx = (tr.head - i + TRAIL_MAX) % TRAIL_MAX;
+          const t = i / (n - 1); // 0 = newest, 1 = oldest tail
+          const px = tr.baseX[idx] + (tr.tipX[idx] - tr.baseX[idx]) * (t * 0.86);
+          const py = tr.baseY[idx] + (tr.tipY[idx] - tr.baseY[idx]) * (t * 0.86);
+          ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+
+        if (shadowOn) {
+          ctx.globalAlpha = 0.88;
+          ctx.fillStyle = '#0b0d14';
+          ctx.fill();
+          ctx.strokeStyle = pal.edge;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        // Outer cel-shaded edge tone
+        ctx.globalAlpha = 0.72;
+        ctx.fillStyle = pal.edge;
+        ctx.fill();
+
+        // Inner cel-shaded core highlight (narrower ribbon)
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const idx = (tr.head - i + TRAIL_MAX) % TRAIL_MAX;
+          if (i === 0) ctx.moveTo(tr.tipX[idx], tr.tipY[idx]);
+          else ctx.lineTo(tr.tipX[idx], tr.tipY[idx]);
+        }
+        for (let i = n - 1; i >= 0; i--) {
+          const idx = (tr.head - i + TRAIL_MAX) % TRAIL_MAX;
+          const t = i / (n - 1);
+          const k = 0.45 + t * 0.50;
+          const px = tr.baseX[idx] + (tr.tipX[idx] - tr.baseX[idx]) * k;
+          const py = tr.baseY[idx] + (tr.tipY[idx] - tr.baseY[idx]) * k;
+          ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = pal.core;
+        ctx.fill();
+        ctx.restore();
+      }
+
       function createVisualState(fighter) {
         const h = (fighter.skel && fighter.skel.worldHeight) || Skel.BASE_HEIGHT * fighter.scale;
         return {
           hair: Skel.createSpringChain(4, h * 0.068, { damping: 0.84, gravity: h * 3.0 }),
           cape: Skel.createSpringChain(5, h * 0.082, { damping: 0.86, gravity: h * 3.8 }),
           smear: WeapV2.createSmearTrail(),
+          trail: createTrailState(),
+          outfitScratch: {},
           bodyState: SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null,
           resetSpring: true
         };
@@ -243,6 +395,7 @@
         if (!v) return;
         v.bodyState = SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null;
         v.resetSpring = true;
+        resetTrailState(v.trail);
       }
 
       function onEngineEvent(ev) {
@@ -258,7 +411,10 @@
             EffectsV2.spawnText(fx, ev.x, ev.y - 38, label, isCrit ? '#ffe58f' : (ev.guarded ? '#7dd3fc' : '#ffffff'), isCrit ? 22 : (ev.guarded ? 14 : 16));
             EffectsV2.spawnRing(fx, ev.x, ev.y, col, 6, isCrit ? 76 : 48, 0.28, isCrit ? 2.6 : 1.8);
             EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, col, isCrit ? 16 : 9, isCrit ? 340 : 230, isCrit);
-            if (isCrit || ev.heavy) EffectsV2.addShake(fx, isCrit ? 8 : 5);
+            if (isCrit) EffectsV2.addShake(fx, 9);
+            else if (ev.heavy) EffectsV2.addShake(fx, 6.5);
+            else if (ev.guarded) EffectsV2.addShake(fx, 1.8);
+            else EffectsV2.addShake(fx, 2.8);
             AudioV2.play(ev.guarded ? 'guard' : (isCrit ? 'crit' : 'hit'));
             break;
           }
@@ -266,7 +422,7 @@
             EffectsV2.spawnText(fx, ev.x, ev.y - 46, 'PARRY!', '#38bdf8', 20);
             EffectsV2.spawnRing(fx, ev.x, ev.y, '#38bdf8', 10, 82, 0.30, 2.4);
             EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#38bdf8', 14, 310, true);
-            EffectsV2.addShake(fx, 6);
+            EffectsV2.addShake(fx, 7);
             AudioV2.play('parry');
             break;
           case 'dodge':
@@ -579,9 +735,16 @@
         let drewSkinned = false;
         if (ui.renderer === 'skinned' && SkinnedV2) {
           const presetKey = f.side === 'p2' ? ui.p2Preset : ui.p1Preset;
-          const presetCfg = (OutfitV2 && OutfitV2.presets && OutfitV2.presets[presetKey]) || presetKey;
+          const rawPreset = (OutfitV2 && OutfitV2.presets && OutfitV2.presets[presetKey]) || (OutfitV2 && OutfitV2.presets && OutfitV2.presets.polos);
+          const isDisarmed = Boolean(f.weaponThrown || f.weapon === 'none');
+          const outfitCfg = rawPreset && typeof rawPreset === 'object'
+            ? copyOutfitScratch(vis.outfitScratch, rawPreset, isDisarmed)
+            : presetKey;
           const sex = PRESET_SEX[presetKey] || 'male';
-          drewSkinned = SkinnedV2.render(ctx, f.skel, presetCfg, {
+
+          updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed);
+
+          drewSkinned = SkinnedV2.render(ctx, f.skel, outfitCfg, {
             facing: f.facing,
             groundY: EngineV2.FLOOR_Y,
             clipId: f.clipId,
@@ -593,7 +756,7 @@
             sex: sex,
             shadowMode: ui.shadowMode,
             shadowEyes: ui.shadowMode,
-            smearVfx: true,
+            smearVfx: false,
             expression: 'auto',
             bodyState: vis.bodyState,
             resetSpring: Boolean(vis.resetSpring)
@@ -605,6 +768,7 @@
         }
 
         if (!drewSkinned) {
+          resetTrailState(vis.trail);
           if (clip && f.state === 'attack') {
             WeapV2.drawSmearForActor(ctx, vis.smear, f, clip, tNorm, {
               enabled: true,
