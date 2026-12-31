@@ -143,13 +143,17 @@
         spawned.push(p);
       }
     } else if (pattern === 'G1') {
+      const worldW = (Engine && Engine.WORLD_W) || 2200;
+      const frontMin = attacker.facing === 1 ? Math.max(attacker.x + 28, origin.x) : 60;
+      const frontMax = attacker.facing === -1 ? Math.min(attacker.x - 28, origin.x) : worldW - 60;
+      const pillarX = clamp(leadX, Math.min(frontMin, frontMax), Math.max(frontMin, frontMax));
       const p = {
         id: `${state.seq}_g`,
         owner: attacker.side,
         elem,
         pattern: 'G1',
         pal,
-        x: leadX,
+        x: pillarX,
         y: floorY - 12,
         vx: 0,
         vy: -540,
@@ -164,7 +168,10 @@
       state.projectiles.push(p);
       spawned.push(p);
     } else if (pattern === 'L1') {
-      const startX = leadX - attacker.facing * 90;
+      const rawStartX = leadX - attacker.facing * 90;
+      const startX = attacker.facing === 1
+        ? Math.max(origin.x - 10, rawStartX)
+        : Math.min(origin.x + 10, rawStartX);
       const startY = floorY - 380;
       const ang = Math.atan2(leadY - startY, leadX - startX);
       const spd = 560;
@@ -220,7 +227,8 @@
     state.seq += 1;
     const elem = o.elem || pickElement(attacker, state.seq);
     const pal = getElementPalette(elem);
-    const origType = (attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin)) || 'hands';
+    const heroOrig = attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin);
+    const origType = heroOrig === 'eyes' ? 'eyes' : 'weapon';
     const origin = Rig.getBeamOrigin(attacker, origType);
     const tc = Rig.getAnchor(target, 'center');
     const dy = tc.y - origin.y;

@@ -269,6 +269,160 @@
         return dst;
       }
 
+      const STREAK_POOL_MAX = 6;
+      const STREAK_POOL = [];
+      for (let i = 0; i < STREAK_POOL_MAX; i++) {
+        STREAK_POOL.push({ active: false, x: 0, y: 0, dir: 1, h: 120, life: 0, maxLife: 0.24, core: '#ffffff', edge: '#38bdf8' });
+      }
+      let streakCursor = 0;
+
+      function clearSpeedStreaks() {
+        for (let i = 0; i < STREAK_POOL_MAX; i++) STREAK_POOL[i].active = false;
+      }
+
+      function spawnSpeedStreaks(side, x, y, dir, presetKey) {
+        const pal = TRAIL_COLORS[presetKey] || { core: '#e2e8f0', edge: '#38bdf8' };
+        const d = dir >= 0 ? 1 : -1;
+        const h = (duel && (side === 'p2' ? duel.p2 : duel.p1) && (side === 'p2' ? duel.p2 : duel.p1).skel)
+          ? (side === 'p2' ? duel.p2 : duel.p1).skel.worldHeight
+          : 150;
+        for (let k = 0; k < 3; k++) {
+          const s = STREAK_POOL[streakCursor];
+          streakCursor = (streakCursor + 1) % STREAK_POOL_MAX;
+          s.active = true;
+          s.x = x - d * (14 + k * 20);
+          s.y = y - h * (0.28 + k * 0.20);
+          s.dir = d;
+          s.h = h * (0.26 - k * 0.04);
+          s.life = 0.22 - k * 0.03;
+          s.maxLife = 0.22;
+          s.core = pal.core;
+          s.edge = pal.edge;
+        }
+      }
+
+      function stepSpeedStreaks(dt) {
+        if (dt <= 0) return;
+        for (let i = 0; i < STREAK_POOL_MAX; i++) {
+          const s = STREAK_POOL[i];
+          if (!s.active) continue;
+          s.life -= dt;
+          if (s.life <= 0) s.active = false;
+        }
+      }
+
+      function drawSpeedStreaks(ctx) {
+        const shadowOn = isSkinnedShadowActive();
+        for (let i = 0; i < STREAK_POOL_MAX; i++) {
+          const s = STREAK_POOL[i];
+          if (!s.active) continue;
+          const u = Math.max(0, Math.min(1, s.life / s.maxLife));
+          const len = (54 + (1 - u) * 28) * s.dir;
+          const halfH = Math.max(2, s.h * 0.14 * u);
+          ctx.save();
+          ctx.globalAlpha = u * (shadowOn ? 0.26 : 0.24);
+          ctx.fillStyle = shadowOn ? '#0b0d14' : s.edge;
+          ctx.beginPath();
+          ctx.moveTo(s.x + len * 0.35, s.y);
+          ctx.lineTo(s.x - len * 0.65, s.y - halfH);
+          ctx.lineTo(s.x - len, s.y);
+          ctx.lineTo(s.x - len * 0.65, s.y + halfH);
+          ctx.closePath();
+          ctx.fill();
+          if (!shadowOn) {
+            ctx.globalAlpha = u * 0.22;
+            ctx.fillStyle = s.core;
+            ctx.beginPath();
+            ctx.moveTo(s.x + len * 0.2, s.y);
+            ctx.lineTo(s.x - len * 0.55, s.y - halfH * 0.42);
+            ctx.lineTo(s.x - len * 0.85, s.y);
+            ctx.lineTo(s.x - len * 0.55, s.y + halfH * 0.42);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      function drawSkinnedDroppedWeapons(ctx, dropped, time) {
+        if (!dropped || !dropped.length) return;
+        const t = Number(time) || 0;
+        const shadowOn = isSkinnedShadowActive();
+        for (let i = 0; i < dropped.length; i++) {
+          const d = dropped[i];
+          const presetKey = d.side === 'p2' ? ui.p2Preset : ui.p1Preset;
+          const pal = TRAIL_COLORS[presetKey] || { core: '#f5c442', edge: '#a855f7' };
+          const bob = d.canPickup ? Math.sin(t * 6 + i) * 2.5 : 0;
+          ctx.save();
+          ctx.translate(d.x, d.y + bob);
+          ctx.rotate(d.angle || 0.14);
+
+          if (presetKey === 'yaya') {
+            // Scythe
+            ctx.strokeStyle = shadowOn ? '#0b0d14' : '#701a45';
+            ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(50, 0); ctx.stroke();
+            ctx.fillStyle = shadowOn ? '#0b0d14' : '#EC4899';
+            ctx.beginPath();
+            ctx.moveTo(52, 0);
+            ctx.quadraticCurveTo(40, -30, 8, -34);
+            ctx.quadraticCurveTo(30, -16, 44, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = shadowOn ? pal.edge : '#FFF5F8';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          } else if (presetKey === 'aryasena') {
+            // Cyan Sword
+            ctx.fillStyle = shadowOn ? '#0b0d14' : '#1e293b';
+            ctx.fillRect(-38, -3, 18, 6);
+            ctx.fillStyle = shadowOn ? '#0b0d14' : '#f5c442';
+            ctx.fillRect(-20, -11, 6, 22);
+            ctx.fillStyle = shadowOn ? '#0b0d14' : '#4FD7FF';
+            ctx.beginPath();
+            ctx.moveTo(-14, -5); ctx.lineTo(44, -3); ctx.lineTo(58, 0); ctx.lineTo(44, 3); ctx.lineTo(-14, 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = shadowOn ? pal.edge : '#F5F7FF';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          } else if (presetKey === 'akane') {
+            // Crescent Staff
+            ctx.strokeStyle = shadowOn ? '#0b0d14' : '#3b1523';
+            ctx.lineWidth = 3.8;
+            ctx.beginPath(); ctx.moveTo(-46, 0); ctx.lineTo(44, 0); ctx.stroke();
+            ctx.fillStyle = shadowOn ? '#0b0d14' : '#DF465F';
+            ctx.beginPath();
+            ctx.arc(50, 0, 14, -Math.PI * 0.78, Math.PI * 0.78, false);
+            ctx.arc(55, 0, 9.5, Math.PI * 0.72, -Math.PI * 0.72, true);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = shadowOn ? pal.edge : '#F0D9D2';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          } else {
+            // Andre Star Staff
+            ctx.strokeStyle = shadowOn ? '#0b0d14' : '#241b35';
+            ctx.lineWidth = 4;
+            ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(54, 0); ctx.stroke();
+            if (!shadowOn) {
+              ctx.strokeStyle = '#F9C251';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath(); ctx.moveTo(-48, 0); ctx.lineTo(54, 0); ctx.stroke();
+            }
+            ctx.fillStyle = shadowOn ? '#0b0d14' : '#F9C251';
+            ctx.beginPath();
+            ctx.moveTo(64, 0); ctx.lineTo(54, -9); ctx.lineTo(44, 0); ctx.lineTo(54, 9);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = shadowOn ? pal.edge : '#A855F7';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      }
+
       function updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed) {
         const tr = vis.trail;
         const pal = TRAIL_COLORS[presetKey];
@@ -286,8 +440,8 @@
         const maxY = EngineV2.FLOOR_Y + 4;
         const tx = tip.x;
         const ty = tip.y > maxY ? maxY : tip.y;
-        const bxRaw = grip.x + (tip.x - grip.x) * 0.35;
-        const byRaw = grip.y + (tip.y - grip.y) * 0.35;
+        const bxRaw = grip.x + (tip.x - grip.x) * 0.55;
+        const byRaw = grip.y + (tip.y - grip.y) * 0.55;
         const by = byRaw > maxY ? maxY : byRaw;
 
         const isActiveAtk = f.state === 'attack' && f.attack &&
@@ -329,12 +483,13 @@
           if (i === 0) ctx.moveTo(tr.tipX[idx], tr.tipY[idx]);
           else ctx.lineTo(tr.tipX[idx], tr.tipY[idx]);
         }
-        // Return along tapered base arc (oldest -> newest)
+        // Return along smoothly tapered base arc (oldest tapers to 0 width at tip)
         for (let i = n - 1; i >= 0; i--) {
           const idx = (tr.head - i + TRAIL_MAX) % TRAIL_MAX;
           const t = i / (n - 1); // 0 = newest, 1 = oldest tail
-          const px = tr.baseX[idx] + (tr.tipX[idx] - tr.baseX[idx]) * (t * 0.86);
-          const py = tr.baseY[idx] + (tr.tipY[idx] - tr.baseY[idx]) * (t * 0.86);
+          const taper = i === n - 1 ? 1.0 : Math.min(1, t * t * 0.45 + t * 0.55);
+          const px = tr.baseX[idx] + (tr.tipX[idx] - tr.baseX[idx]) * taper;
+          const py = tr.baseY[idx] + (tr.tipY[idx] - tr.baseY[idx]) * taper;
           ctx.lineTo(px, py);
         }
         ctx.closePath();
@@ -355,7 +510,7 @@
         ctx.fillStyle = pal.edge;
         ctx.fill();
 
-        // Inner cel-shaded core highlight (narrower ribbon)
+        // Inner cel-shaded core highlight (sharp tapered slash core)
         ctx.beginPath();
         for (let i = 0; i < n; i++) {
           const idx = (tr.head - i + TRAIL_MAX) % TRAIL_MAX;
@@ -365,7 +520,7 @@
         for (let i = n - 1; i >= 0; i--) {
           const idx = (tr.head - i + TRAIL_MAX) % TRAIL_MAX;
           const t = i / (n - 1);
-          const k = 0.45 + t * 0.50;
+          const k = i === n - 1 ? 1.0 : Math.min(1, 0.52 + t * 0.48);
           const px = tr.baseX[idx] + (tr.tipX[idx] - tr.baseX[idx]) * k;
           const py = tr.baseY[idx] + (tr.tipY[idx] - tr.baseY[idx]) * k;
           ctx.lineTo(px, py);
@@ -426,13 +581,21 @@
             AudioV2.play('parry');
             break;
           case 'dodge':
-            if (ev.snapshot) {
+            if (ui.renderer === 'skinned' && SkinnedV2) {
+              const dSide = ev.side || 'p1';
+              const dPreset = dSide === 'p2' ? ui.p2Preset : ui.p1Preset;
+              spawnSpeedStreaks(dSide, ev.x, EngineV2.FLOOR_Y, -(ev.dir || 1), dPreset);
+            } else if (ev.snapshot) {
               EffectsV2.spawnAfterimage(fx, ev.snapshot, ev.color || '#c084fc', { life: 0.32 });
             }
             EffectsV2.spawnText(fx, ev.x, ev.y - 44, 'DODGE!', '#c084fc', 16);
             break;
           case 'dash':
-            if (ev.snapshot) {
+            if (ui.renderer === 'skinned' && SkinnedV2) {
+              const dSide = ev.side || 'p1';
+              const dPreset = dSide === 'p2' ? ui.p2Preset : ui.p1Preset;
+              spawnSpeedStreaks(dSide, ev.x, EngineV2.FLOOR_Y, ev.dir || 1, dPreset);
+            } else if (ev.snapshot) {
               EffectsV2.spawnAfterimage(fx, ev.snapshot, ev.color || '#38bdf8', { life: 0.30 });
             }
             EffectsV2.spawnDust(fx, ev.x, EngineV2.FLOOR_Y, -(ev.dir || 1), 6);
@@ -513,6 +676,7 @@
         const p1Id = ui.swapped ? 'yaya_killer' : 'andre';
         const p2Id = ui.swapped ? 'andre' : 'yaya_killer';
         EffectsV2.clear(fx);
+        clearSpeedStreaks();
         duel = EngineV2.createDuel({
           p1: p1Id,
           p2: p2Id,
@@ -597,17 +761,37 @@
         const midX = (p1.x + p2.x) * 0.5;
         const minY = Math.min(p1.y, p2.y);
         const isShort = ui.viewH < 460;
-        // Raise floor padding cleanly on short 844x390 landscape so feet & scythe tips stay clear of bottom bar
         const floorLift = isShort ? 58 : 76;
-        const targetY = Math.min(EngineV2.FLOOR_Y - floorLift, (minY + EngineV2.FLOOR_Y) * 0.5 - (isShort ? 56 : 70));
+
+        // Read actual head top from SkeletonV2 when available (Single Source of Truth)
+        const p1Head = (p1.skel && p1.skel.head && Number.isFinite(p1.skel.head.y))
+          ? p1.skel.head.y - (p1.skel.headR || 12) * 2.2
+          : p1.y - (isShort ? 130 : 150);
+        const p2Head = (p2.skel && p2.skel.head && Number.isFinite(p2.skel.head.y))
+          ? p2.skel.head.y - (p2.skel.headR || 12) * 2.2
+          : p2.y - (isShort ? 130 : 150);
+        const headTop = Math.min(p1Head, p2Head);
+        const airLift = Math.max(0, EngineV2.FLOOR_Y - minY);
+
         const spanX = Math.abs(p2.x - p1.x) + (isShort ? 360 : 320);
         const baseScale = isShort ? 0.52 : 1.0;
-        const targetZoom = Math.max(0.95 * baseScale, Math.min(2.25 * baseScale, (ui.viewW * 0.86) / Math.max(260, spanX)));
+        const zoomX = (ui.viewW * 0.84) / Math.max(260, spanX);
+        const topMarginWorld = isShort ? 52 : 70;
+        const botMarginWorld = isShort ? 44 : 54;
+        const spanY = Math.max(210, (EngineV2.FLOOR_Y + botMarginWorld) - (headTop - topMarginWorld));
+        const zoomY = (ui.viewH * (isShort ? 0.82 : 0.86)) / spanY;
+        const targetZoom = Math.max(0.72 * baseScale, Math.min(2.20 * baseScale, Math.min(zoomX, zoomY)));
 
-        const k = dt > 0 ? Math.min(1, dt * 6.5) : 1;
-        cam.x += (midX - cam.x) * k;
-        cam.y += (targetY - cam.y) * k;
-        cam.zoom += (targetZoom - cam.zoom) * k;
+        const groundCenterY = EngineV2.FLOOR_Y - floorLift;
+        const verticalMidY = (headTop + EngineV2.FLOOR_Y) * 0.5 - (isShort ? 10 : 14);
+        const targetY = airLift > 10 ? Math.min(groundCenterY, verticalMidY) : groundCenterY;
+
+        const kX = dt > 0 ? Math.min(1, dt * 6.5) : 1;
+        const kY = dt > 0 ? Math.min(1, dt * (airLift > 10 ? 7.5 : 5.5)) : 1;
+        const kZ = dt > 0 ? Math.min(1, dt * 6.0) : 1;
+        cam.x += (midX - cam.x) * kX;
+        cam.y += (targetY - cam.y) * kY;
+        cam.zoom += (targetZoom - cam.zoom) * kZ;
       }
 
       function updateVisualSprings(dt) {
@@ -736,7 +920,7 @@
         if (ui.renderer === 'skinned' && SkinnedV2) {
           const presetKey = f.side === 'p2' ? ui.p2Preset : ui.p1Preset;
           const rawPreset = (OutfitV2 && OutfitV2.presets && OutfitV2.presets[presetKey]) || (OutfitV2 && OutfitV2.presets && OutfitV2.presets.polos);
-          const isDisarmed = Boolean(f.weaponThrown || f.weapon === 'none');
+          const isDisarmed = Boolean(f.weaponThrown || f.disarmed || f.weapon === 'none');
           const outfitCfg = rawPreset && typeof rawPreset === 'object'
             ? copyOutfitScratch(vis.outfitScratch, rawPreset, isDisarmed)
             : presetKey;
@@ -825,8 +1009,13 @@
         ctx.translate(-cam.x, -cam.y);
 
         drawWorldFloorAndWalls();
-        EffectsV2.drawDroppedWeapons(ctx, duel.droppedWeapons, duel.time);
-        EffectsV2.drawAfterimages(ctx, fx);
+        if (ui.renderer === 'skinned' && SkinnedV2) {
+          drawSkinnedDroppedWeapons(ctx, duel.droppedWeapons, duel.time);
+          drawSpeedStreaks(ctx);
+        } else {
+          EffectsV2.drawDroppedWeapons(ctx, duel.droppedWeapons, duel.time);
+          EffectsV2.drawAfterimages(ctx, fx);
+        }
         renderFighter(duel.p1, visuals.p1);
         renderFighter(duel.p2, visuals.p2);
         if (duel.sorceryState) {
@@ -855,6 +1044,7 @@
           }
           updateVisualSprings(scaledDt);
           EffectsV2.step(fx, rawDt, false);
+          stepSpeedStreaks(rawDt);
           updateCamera(rawDt);
           syncHud();
         } else if (duel) {
@@ -938,6 +1128,8 @@
         btn.addEventListener('click', () => {
           ui.renderer = btn.getAttribute('data-renderer') === 'legacy' ? 'legacy' : 'skinned';
           document.querySelectorAll('#rendererGroup .ctrl-btn').forEach((b) => b.classList.toggle('active', b === btn));
+          if (fx && fx.afterimages) fx.afterimages.length = 0;
+          clearSpeedStreaks();
           if (ui.renderer === 'skinned') {
             resetBodyState('p1');
             resetBodyState('p2');
@@ -998,6 +1190,8 @@
             document.querySelectorAll('#rendererGroup .ctrl-btn').forEach((b) => {
               b.classList.toggle('active', b.getAttribute('data-renderer') === ui.renderer);
             });
+            if (fx && fx.afterimages) fx.afterimages.length = 0;
+            clearSpeedStreaks();
             resetBodyState('p1');
             resetBodyState('p2');
           }
@@ -1071,6 +1265,7 @@
             duel.step(stepDt);
             updateVisualSprings(stepDt);
             EffectsV2.step(fx, stepDt, false);
+            stepSpeedStreaks(stepDt);
             updateCamera(stepDt);
           }
           syncHud();

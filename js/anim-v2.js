@@ -442,7 +442,7 @@
       const facing = (f && f.facing === -1) ? -1 : 1;
       const defaultAngle = facing === 1 ? 0 : Math.PI;
       if (!sk) {
-        return { x: (f && f.x) || 0, y: ((f && f.y) || 0) - 60, angle: defaultAngle };
+        return { x: ((f && f.x) || 0) + facing * 34, y: ((f && f.y) || 0) - 60, angle: defaultAngle };
       }
       if (originType === 'eyes') {
         const ang = Math.atan2(sk.eyes.y - sk.head.y, sk.eyes.x - sk.head.x);
@@ -455,9 +455,13 @@
         return { x: mx, y: my, angle: ang };
       }
       if (originType === 'weapon' && !(f && f.weaponThrown)) {
-        return { x: sk.weaponTipF.x, y: sk.weaponTipF.y, angle: sk.weaponAngleF };
+        const tip = (sk.weaponTip && Number.isFinite(sk.weaponTip.x)) ? sk.weaponTip : sk.weaponTipF;
+        if (tip && Number.isFinite(tip.x) && Number.isFinite(tip.y)) {
+          return { x: tip.x, y: tip.y, angle: sk.weaponAngleF };
+        }
       }
-      return { x: sk.handF.x, y: sk.handF.y, angle: defaultAngle };
+      const wf = (sk.wristF && Number.isFinite(sk.wristF.x)) ? sk.wristF : sk.handF;
+      return { x: wf.x, y: wf.y, angle: defaultAngle };
     },
 
     getSnapshotPose(f) {
