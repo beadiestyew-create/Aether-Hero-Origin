@@ -288,7 +288,9 @@
           { id: 'run_fwd', label: 'Run' },
           { id: 'dash_fwd', label: 'Dash' },
           { id: 'jump_air', label: 'Jump' },
-          { id: 'crouch_hold', label: 'Crouch' }
+          { id: 'crouch_hold', label: 'Crouch' },
+          { id: 'float_idle', label: 'Float' },
+          { id: 'fly_dash', label: 'Fly' }
         ],
         bertahan: [
           { id: 'guard_hold', label: 'Guard' },
@@ -302,6 +304,8 @@
           { id: 'unarmed_1', label: 'Jab' },
           { id: 'unarmed_2', label: 'Hook' },
           { id: 'unarmed_3', label: 'Upper' },
+          { id: 'spin_slash', label: 'Spin' },
+          { id: 'salto_flip', label: 'Salto' },
           { header: 'Star Staff' },
           { id: 'staff_idle', label: 'Idle' },
           { id: 'staff_1', label: 'Thrust' },
@@ -817,6 +821,7 @@
           actors.male.facing = state.facing;
           actors.male.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(actors.male, pose, actors.male.skel);
+          Anim.applyRoll(actors.male.skel, Anim.getClip(player.clipId), player.t);
           drawList.push({
             actor: actors.male,
             label: 'MALE (1:6.0) · ANDRE'
@@ -827,6 +832,7 @@
           actors.female.facing = state.facing;
           actors.female.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(actors.female, pose, actors.female.skel);
+          Anim.applyRoll(actors.female.skel, Anim.getClip(player.clipId), player.t);
           drawList.push({
             actor: actors.female,
             label: 'FEMALE (1:5.8) · YAYA'
@@ -839,6 +845,7 @@
           target.facing = state.facing;
           target.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(target, pose, target.skel);
+          Anim.applyRoll(target.skel, Anim.getClip(player.clipId), player.t);
           const lbl = activeRig === 'female' ? 'FEMALE (1:5.8) · YAYA' : 'MALE (1:6.0) · ANDRE';
           drawList.push({ actor: target, label: lbl });
         }

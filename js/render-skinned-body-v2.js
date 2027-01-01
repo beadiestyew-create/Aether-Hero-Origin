@@ -3404,14 +3404,14 @@ const SH_BIND = {
  female: { nearFwd: -8.2, nearDown: -0.6, farFwd: 12.6, farDown: 6.3 }
 };
 const CLIP_ID_MAP = {
- idle_stance: 0, idle_breath: 0, walk_fwd: 0, walk_back: 0, walk_loop: 0, run_fwd: 0, dash_fwd: 0, staff_idle: 0, scythe_idle: 0,
+ idle_stance: 0, idle_breath: 0, getup_flip: 2, walk_fwd: 0, walk_back: 0, walk_loop: 0, run_fwd: 0, dash_fwd: 0, staff_idle: 0, scythe_idle: 0,
  guard_hold: 1, parry_snap: 1,
  crouch_hold: 2, crouch_test: 2,
  kick_snap: 3, unarmed_1: 3, unarmed_2: 3, staff_1: 3, scythe_1: 3,
  overhead_swing: 4, unarmed_3: 4, staff_3: 4, scythe_3: 4,
  knockdown: 5, hit_stagger: 5,
  spin_slash: 6, staff_2: 6, scythe_2: 6,
- salto_flip: 7, jump_air: 7, getup_flip: 7,
+ salto_flip: 7, jump_air: 7,
  float_idle: 8,
  fly_dash: 9
 };
@@ -3422,6 +3422,14 @@ function setBall(idx, ankle, toe, ball) {
  if (validPt(ball)) { setJ(idx, ball.x, ball.y); return; }
  setJ(idx, lerp(ankle.x, toe.x, 0.68), lerp(ankle.y, toe.y, 0.68));
 }
+function smooth01(t, a, b) {
+ const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
+ return u * u * (3 - 2 * u);
+}
+// Putaran visual klip: spin_slash memutar badan penuh, salto_flip melaporkan roll
+// (joint-nya sudah diputar di RigAdapter; nilai ini untuk aksesori Astra).
+function spinYawFor(clipId, phase) { return clipId === 'spin_slash' ? Math.PI * 2 * smooth01(phase, 0.245, 0.645) : 0; }
+function flipRollFor(clipId, phase) { return clipId === 'salto_flip' ? Math.PI * 2 * smooth01(phase, 0.2, 0.84) : 0; }
 function resolveClipId(id) {
  if (Number.isInteger(id) && id >= 0 && id < 10) return id;
  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(CLIP_ID_MAP, id) ? CLIP_ID_MAP[id] : 0;
@@ -3594,7 +3602,8 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
   screenScale: o.screenScale > 0 ? o.screenScale : scale,
   palette: o.palette || 'kulit',
   groundY: Number.isFinite(o.groundY) ? o.groundY / scale : undefined,
-  spinYaw: Number.isFinite(o.spinYaw) ? o.spinYaw : 0,
+  spinYaw: o.spinYaw ? o.spinYaw : spinYawFor(o.clipId, o.phase || 0),
+  flipRoll: flipRollFor(o.clipId, o.phase || 0),
   shadow: !!(o.shadowMode !== undefined ? o.shadowMode : o.shadow),
   shadowEyes: !!o.shadowEyes,
   smear: o.smearVfx !== undefined ? !!o.smearVfx : (o.smear !== undefined ? !!o.smear : false),
