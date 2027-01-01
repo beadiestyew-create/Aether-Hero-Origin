@@ -59,6 +59,23 @@
     od4: Object.freeze({ level: 4, label: 'OD 4×', dmg: 4.0, spd: 1.46, en: 2.5, cd: 1.42, heal: 0.16, ls: 0.14 })
   });
 
+  /* Move tambahan di luar kombo dasar. reach = kelipatan tinggi badan (tanpa bonus senjata),
+     reachMul = kelipatan jangkauan senjata. rate mempercepat klip sekaligus timing serangan. */
+  const MOVES = Object.freeze({
+    jab: Object.freeze({ cost: 0, cd: 0.2, rate: 1.35, dmg: 0.6, step: 24, reach: 0.68, limb: 'handF' }),
+    kick: Object.freeze({ cost: 0, cd: 0.9, rate: 1.1, dmg: 0.95, step: 60, reach: 0.74, limb: 'toeF', kb: 560 }),
+    spin_slash: Object.freeze({ cost: 12, cd: 3.2, rate: 1, dmg: 1.9, step: 190, reachMul: 1.28, heavy: true, allAround: true, hitstop: 0.11 }),
+    salto_flip: Object.freeze({ cost: 10, cd: 2.4, duration: 0.75, invulnFrom: 0.1, invulnTime: 0.42, hop: 330 })
+  });
+
+  function idleClip(f) {
+    return f.flight && f.grounded ? 'float_idle' : f.clips.idle;
+  }
+
+  function dashClip(f) {
+    return f.flight ? 'fly_dash' : 'dash_fwd';
+  }
+
   const COMBO_RESET_TIME = 1.35;
   const COMBO_TAKEN_DECAY = 1.25;
   const CLASH_PUSH = 320;
@@ -137,7 +154,7 @@
   }
 
   function emptyInput() {
-    return { moveX: 0, jump: false, crouch: false, guard: false, attack: false, dash: false, sig: false, ult: false };
+    return { moveX: 0, jump: false, crouch: false, guard: false, attack: false, dash: false, sig: false, ult: false, move: null };
   }
 
   function makeFighter(side, hero, stats, startX, facing, controlMode, Rig) {
@@ -157,6 +174,13 @@
       weaponMul: stats.weaponMul,
       archetype: hero.archetype || 'brawler',
       mobility: hero.mobility || 'grounded',
+      flight: hero.mobility === 'flight',
+      noDisarm: false,
+      jabCd: 0,
+      kickCd: 0,
+      spin_slashCd: 0,
+      salto_flipCd: 0,
+      moveTimer: 0,
       jumpPower: safeNum(hero.jumpPower, 1.0),
       aura: hero.aura || (side === 'p1' ? '#f5c442' : '#ff4da6'),
       tier: stats.tier,
@@ -254,7 +278,8 @@
       }
     };
 
-    Rig.stepPose(f, clips.idle, 0);
+    f.clipId = idleClip(f);
+    Rig.stepPose(f, f.clipId, 0);
     return f;
   }
 
@@ -312,7 +337,8 @@
         totems: 0,
         casts: 0,
         beams: 0,
-        disarms: 0
+        disarms: 0,
+        moves: { jab: 0, kick: 0, spin_slash: 0, salto_flip: 0 }
       };
     }
 
@@ -340,6 +366,7 @@
       f.input.dash = Boolean(inputObj.dash);
       f.input.sig = Boolean(inputObj.sig);
       f.input.ult = Boolean(inputObj.ult);
+      f.input.move = MOVES[inputObj.move] ? inputObj.move : null;
     }
 
     setControl(side, mode) {
@@ -438,6 +465,74 @@
       this._emit('swing', { side: f.side, clipId, step: idx, x: center.x, y: center.y });
     }
 
+    _startMove(f, name, od) {
+      const mv = MOVES[name];
+      if (!mv || f.dead || this.finished || !f.grounded) return false;
+      const chaining = f.state === 'attack' && f.attack && f.attack.elapsed >= f.attack.cancelOn;
+      const free = f.state === 'neutral' || f.state === 'walk' || f.state === 'run' || f.state === 'guard' || f.state === 'crouch';
+      if (!(free || chaining) || f[name + 'Cd'] > 0 || f.en < mv.cost) return false;
+      f.en -= mv.cost;
+      f[name + 'Cd'] = mv.cd / od.cd;
+      f.guarding = false;
+
+      if (name === 'salto_flip') {
+        const opp = this._other(f);
+        const away = f.x >= opp.x ? 1 : -1;
+        // Bila punggung sudah dekat dinding, salto maju melewati lawan.
+        const room = away > 0 ? WORLD_W - WALL_PAD - f.x : f.x - WALL_PAD;
+        f.state = 'evade';
+        f.attack = null;
+        f.moveTimer = mv.duration;
+        f.vx = (room < 150 ? -away : away) * mv.hop;
+        this._setClip(f, name);
+      } else {
+        const meta = this.Rig.getClipMeta(name === 'jab' ? this._jabClip(f) : (name === 'kick' ? 'kick_front' : name));
+        const dur = meta ? meta.duration : 0.48;
+        const last = f.clips.combo.length - 1;
+        f.state = 'attack';
+        f.comboResetTimer = COMBO_RESET_TIME;
+        f.en = Math.min(f.maxEn, f.en + EN_GAIN.swing);
+        f.attack = {
+          clipId: meta.id,
+          move: name,
+          rate: mv.rate,
+          // Jab membuka kombo; kick dan spin_slash menutupnya.
+          step: name === 'jab' ? 0 : last,
+          elapsed: 0,
+          duration: dur,
+          hitOn: extractEventTime(meta, 'hitOn', 0.25) * dur,
+          hitOff: extractEventTime(meta, 'hitOff', 0.48) * dur,
+          cancelOn: extractEventTime(meta, 'cancelOn', 0.62) * dur,
+          smearOn: null,
+          smearOff: null,
+          hasHit: false,
+          bufferedAttack: false,
+          isHeavy: Boolean(mv.heavy)
+        };
+        f.vx = f.facing * mv.step * od.spd;
+        this._setClip(f, meta.id);
+        const c = this.Rig.getAnchor(f, 'center');
+        this._emit('swing', { side: f.side, clipId: meta.id, step: f.attack.step, x: c.x, y: c.y });
+      }
+      this.metrics.moves[name] += 1;
+      this._emit('move', { side: f.side, move: name });
+      return true;
+    }
+
+    _jabClip(f) {
+      return f.weapon === 'star_staff' ? 'staff_1' : 'unarmed_1';
+    }
+
+    triggerMove(side, name) {
+      const f = side === 'p1' ? this.p1 : this.p2;
+      return f ? this._startMove(f, name, getOverdrive(this.time)) : false;
+    }
+
+    setFlight(side, enabled) {
+      const f = side === 'p1' ? this.p1 : this.p2;
+      if (f) f.flight = Boolean(enabled);
+    }
+
     _startDash(f, dir, od) {
       if (f.dashCd > 0 || f.en < COSTS.dash) return false;
       f.en = Math.max(0, f.en - COSTS.dash);
@@ -449,21 +544,21 @@
       const d = dir === 0 ? f.facing : (dir > 0 ? 1 : -1);
       f.facing = d;
       f.vx = d * this._runSpeed(f, od) * 1.48;
-      this._setClip(f, 'dash_fwd');
+      this._setClip(f, dashClip(f));
       const dc = this.Rig.getAnchor(f, 'center');
       this._emit('dash', { side: f.side, x: dc.x, y: dc.y, dir: d, color: f.aura, snapshot: this.Rig.getSnapshotPose(f) });
       return true;
     }
 
     _dropWeapon(f) {
-      if (!f || f.weaponThrown || !f.homeWeapon || f.homeWeapon === 'none') return false;
+      if (!f || f.noDisarm || f.weaponThrown || !f.homeWeapon || f.homeWeapon === 'none') return false;
       const w = f.homeWeapon;
       const grip = this.Rig.getAnchor(f, 'weaponGripF');
       f.weaponThrown = true;
       f.weapon = 'none';
       f.clips = getClipSet('none');
       if (f.state !== 'knockdown' && f.state !== 'ko') {
-        f.clipId = f.clips.idle;
+        f.clipId = idleClip(f);
       }
       const item = {
         side: f.side,
@@ -495,7 +590,7 @@
       f.weaponThrown = false;
       f.weapon = f.homeWeapon;
       f.clips = getClipSet(f.homeWeapon);
-      if (f.state === 'neutral') f.clipId = f.clips.idle;
+      if (f.state === 'neutral') f.clipId = idleClip(f);
       this._emit('pickup', { side: f.side, weapon: f.homeWeapon, reason: reason || 'auto', x: f.x, y: FLOOR_Y - 40 });
     }
 
@@ -625,7 +720,7 @@
           target.getupTimer = 0;
           target.state = 'neutral';
           target.attack = null;
-          this._setClip(target, target.clips.idle);
+          this._setClip(target, idleClip(target));
           if (attacker && attacker !== target) {
             attacker.vx += (attacker.x >= target.x ? 1 : -1) * 520;
             attacker.vy -= 260;
@@ -797,7 +892,7 @@
       this.metrics.hits += 1;
 
       const pushSign = attX <= target.x ? 1 : -1;
-      const kbBase = isHeavy ? 440 : (isCrit ? 320 : 250);
+      const kbBase = o.kbBase || (isHeavy ? 440 : (isCrit ? 320 : 250));
       const kbMul = guardMul < 1 ? 0.45 : 1.0;
       const kbX = pushSign * kbBase * kbMul;
       const kbY = (isHeavy && cleanHit) ? -290 : 0;
@@ -805,7 +900,7 @@
       if (cleanHit) {
         if (isHeavy) {
           this._startKnockdown(target, kbX, kbY);
-          this.hitstop = Math.max(this.hitstop, isCrit ? 0.084 : 0.072);
+          this.hitstop = Math.max(this.hitstop, o.hitstop || (isCrit ? 0.084 : 0.072));
         } else {
           target.vx = kbX;
           target.hitstunTimer = isCrit ? 0.36 : 0.28;
@@ -891,24 +986,30 @@
       const atk = att.attack;
       if (!atk || atk.hasHit) return;
 
-      const hasWeap = att.weapon && att.weapon !== 'none';
-      const strikeStart = this.Rig.getAnchor(att, hasWeap ? 'weaponGripF' : 'center');
-      const strikeEnd = this.Rig.getAnchor(att, hasWeap ? 'weaponTip' : 'handF');
+      const mv = atk.move ? MOVES[atk.move] : null;
+      const limb = mv && mv.limb;
+      const hasWeap = !limb && att.weapon && att.weapon !== 'none';
+      const strikeStart = this.Rig.getAnchor(att, limb === 'toeF' ? 'hipF' : (hasWeap ? 'weaponGripF' : 'center'));
+      const strikeEnd = this.Rig.getAnchor(att, limb || (hasWeap ? 'weaponTip' : 'handF'));
+      const reach = limb ? attBounds.height * mv.reach : attBounds.meleeReach * ((mv && mv.reachMul) || 1);
 
       const segDist = distPointToSeg(defCenter.x, defCenter.y, strikeStart.x, strikeStart.y, strikeEnd.x, strikeEnd.y);
       const dx = (defCenter.x - attCenter.x) * att.facing;
       const dy = Math.abs(defCenter.y - attCenter.y);
       const inSegment = segDist <= defBounds.radius * 1.15;
-      const inReach = dx >= -defBounds.radius * 0.35 && dx <= attBounds.meleeReach + defBounds.radius && dy <= Math.max(attBounds.height, defBounds.height) * 0.85;
+      const behind = mv && mv.allAround ? reach * 0.6 : defBounds.radius * 0.35;
+      const inReach = dx >= -behind && dx <= reach + defBounds.radius && dy <= Math.max(attBounds.height, defBounds.height) * 0.85;
 
       if (inSegment || inReach) {
         atk.hasHit = true;
-        const stepMult = atk.step === 2 ? 1.55 : (atk.step === 1 ? 1.20 : 1.0);
+        const stepMult = mv ? mv.dmg : (atk.step === 2 ? 1.55 : (atk.step === 1 ? 1.20 : 1.0));
         const baseDmg = (att.baseAtk || 450) * stepMult;
         this.applyDamage(att, def, baseDmg, {
           tier: atk.isHeavy ? 'heavy' : 'basic',
           isHeavy: atk.isHeavy,
           isMelee: true,
+          kbBase: mv ? mv.kb : 0,
+          hitstop: mv ? mv.hitstop : 0,
           elem: att.weapon === 'scythe' ? 'slash' : 'energy'
         });
       }
@@ -946,12 +1047,26 @@
       }
       if (oppAttacking && dist <= ob.meleeReach + fb.radius * 1.1 && ai.thinkTimer <= 0) {
         const guardProb = 0.28 + (f.mastery || 0) * 0.08 + (f.archetype === 'zoner' ? 0.08 : 0);
-        if (this.rng() < guardProb) {
+        const roll = this.rng();
+        if (f.salto_flipCd <= 0 && f.en >= MOVES.salto_flip.cost && f.grounded && roll < 0.2) {
+          ai.thinkTimer = 0.4;
+          out.move = 'salto_flip';
+          return out;
+        }
+        if (roll < 0.2 + guardProb) {
           ai.guardTimer = 0.34 + this.rng() * 0.24;
           ai.thinkTimer = 0.26;
           out.guard = true;
           return out;
         }
+      }
+
+      const spinReady = f.spin_slashCd <= 0 && f.en >= MOVES.spin_slash.cost && f.grounded;
+      // Punish: lawan sedang pemulihan setelah ayunannya meleset.
+      const whiffed = opp.state === 'attack' && opp.attack && opp.attack.elapsed > opp.attack.hitOff;
+      if (spinReady && whiffed && dist <= fb.meleeReach * 1.2 && this.rng() < 0.12) {
+        out.move = 'spin_slash';
+        return out;
       }
 
       // Brief tactical retreat after finishing a combo
@@ -975,8 +1090,12 @@
           return out;
         }
         if (f.basicCd <= 0 && ai.thinkTimer <= 0) {
-          out.attack = true;
           ai.thinkTimer = 0.38 + this.rng() * 0.34;
+          const roll = this.rng();
+          if (dist < fb.height * 0.86 && f.kickCd <= 0 && roll < 0.45) out.move = 'kick';
+          else if (spinReady && roll > 0.86) out.move = 'spin_slash';
+          else if (f.jabCd <= 0 && roll < 0.48) out.move = 'jab';
+          else out.attack = true;
           if (dist < idealRange * 0.85 && this.rng() < 0.28) {
             ai.retreatTimer = 0.28 + this.rng() * 0.28;
           }
@@ -1029,6 +1148,10 @@
       f.basicCd = Math.max(0, f.basicCd - dt);
       f.sigCd = Math.max(0, f.sigCd - dt);
       f.ultCd = Math.max(0, f.ultCd - dt);
+      f.jabCd = Math.max(0, f.jabCd - dt);
+      f.kickCd = Math.max(0, f.kickCd - dt);
+      f.spin_slashCd = Math.max(0, f.spin_slashCd - dt);
+      f.salto_flipCd = Math.max(0, f.salto_flipCd - dt);
 
       if (f.comboResetTimer > 0) {
         f.comboResetTimer -= dt;
@@ -1062,6 +1185,11 @@
       f.prevDashDown = inp.dash;
       f.prevSigDown = inp.sig;
       f.prevUltDown = inp.ult;
+      // Move manusia/AI bersifat sekali pakai.
+      if (inp.move) {
+        this._startMove(f, inp.move, od);
+        inp.move = null;
+      }
 
       const toOpp = opp.x >= f.x ? 1 : -1;
 
@@ -1086,7 +1214,7 @@
         if (f.getupTimer <= 0) {
           f.state = 'neutral';
           f.facing = toOpp;
-          this._setClip(f, f.clips.idle);
+          this._setClip(f, idleClip(f));
         }
       } else if (f.state === 'hitstun') {
         f.vx *= Math.pow(0.10, dt);
@@ -1094,33 +1222,47 @@
         this._setClip(f, 'hit_stagger');
         if (f.hitstunTimer <= 0) {
           f.state = 'neutral';
-          this._setClip(f, f.clips.idle);
+          this._setClip(f, idleClip(f));
         }
       } else if (f.state === 'parry') {
         f.vx *= Math.pow(0.12, dt);
         this._setClip(f, 'parry_snap');
         if (f.parryT <= 0) {
           f.state = 'neutral';
-          this._setClip(f, f.clips.idle);
+          this._setClip(f, idleClip(f));
         }
       } else if (f.state === 'cast') {
         f.vx *= Math.pow(0.04, dt);
         f.castLockTimer = Math.max(0, (f.castLockTimer || 0) - dt);
-        this._setClip(f, f.clips.idle);
+        this._setClip(f, idleClip(f));
         if (f.castLockTimer <= 0) {
           f.state = 'neutral';
         }
       } else if (f.state === 'dash') {
         f.dashTimer -= dt;
-        this._setClip(f, 'dash_fwd');
+        this._setClip(f, dashClip(f));
         if (f.dashTimer <= 0) {
           f.state = 'neutral';
           f.vx *= 0.45;
-          this._setClip(f, f.clips.idle);
+          this._setClip(f, idleClip(f));
+        }
+      } else if (f.state === 'evade') {
+        const mv = MOVES.salto_flip;
+        const before = mv.duration - f.moveTimer;
+        f.moveTimer -= dt;
+        f.vx *= Math.pow(0.22, dt);
+        if (before < mv.invulnFrom && before + dt >= mv.invulnFrom) {
+          f.invulnTimer = Math.max(f.invulnTimer, mv.invulnTime);
+        }
+        this._setClip(f, 'salto_flip');
+        if (f.moveTimer <= 0) {
+          f.state = 'neutral';
+          f.facing = toOpp;
+          this._setClip(f, idleClip(f));
         }
       } else if (f.state === 'attack' && f.attack) {
         const atk = f.attack;
-        atk.elapsed += dt * od.spd;
+        atk.elapsed += dt * od.spd * (atk.rate || 1);
         f.vx *= Math.pow(0.08, dt);
         this._setClip(f, atk.clipId);
 
@@ -1134,7 +1276,7 @@
           f.comboStep = atk.step === f.clips.combo.length - 1 ? 0 : nextStep;
           f.attack = null;
           f.state = 'neutral';
-          this._setClip(f, f.clips.idle);
+          this._setClip(f, idleClip(f));
         }
       } else {
         // Neutral / Walk / Run / Crouch / Guard
@@ -1173,14 +1315,15 @@
           f.vx = inp.moveX * spd;
           if (f.grounded) {
             f.state = wantRun ? 'run' : 'walk';
-            this._setClip(f, wantRun ? 'run_fwd' : (movingFwd ? 'walk_fwd' : 'walk_back'));
+            if (f.flight) this._setClip(f, wantRun ? 'fly_dash' : 'float_idle');
+            else this._setClip(f, wantRun ? 'run_fwd' : (movingFwd ? 'walk_fwd' : 'walk_back'));
           } else {
             this._setClip(f, 'jump_air');
           }
         } else {
           f.state = 'neutral';
           f.vx *= Math.pow(0.05, dt);
-          this._setClip(f, f.grounded ? f.clips.idle : 'jump_air');
+          this._setClip(f, f.grounded ? idleClip(f) : 'jump_air');
         }
       }
 
@@ -1281,8 +1424,8 @@
       this._updateDroppedWeapons(dt);
 
       // Advance Skeleton V2 via RigAdapter (Single Source of Truth)
-      const p1Speed = this.p1.state === 'attack' ? od.spd : 1;
-      const p2Speed = this.p2.state === 'attack' ? od.spd : 1;
+      const p1Speed = this.p1.state === 'attack' ? od.spd * ((this.p1.attack && this.p1.attack.rate) || 1) : 1;
+      const p2Speed = this.p2.state === 'attack' ? od.spd * ((this.p2.attack && this.p2.attack.rate) || 1) : 1;
       this.Rig.stepPose(this.p1, this.p1.clipId, dt * p1Speed);
       this.Rig.stepPose(this.p2, this.p2.clipId, dt * p2Speed);
 
@@ -1354,6 +1497,7 @@
     OVERDRIVE_TABLE,
     getOverdrive,
     getClipSet,
+    MOVES,
     createDuel,
     DuelEngine
   };

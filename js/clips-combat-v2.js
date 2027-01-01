@@ -1282,6 +1282,186 @@
         { t: 0.16, type: 'sfx', data: { name: 'kip_up' } },
         { t: 0.86, type: 'step', data: { foot: 'F', heavy: true } }
       ]
+    },
+
+    /* Tendangan tempur: pose kick_snap, tidak loop, dengan jendela serang. */
+    {
+      id: 'kick_front',
+      label: 'Kick',
+      duration: 0.62,
+      loop: false,
+      phases: { anticipationEnd: 0.28, activeEnd: 0.56 },
+      keys: [
+        // Guard start
+        {
+          t: 0.0,
+          ease: 'easeInOutSine',
+          hip: { x: 0.0, y: 0.048, rot: 0.08 },
+          angles: {
+            spineLower: 0.05,
+            spineMid: 0.06,
+            spineUpper: 0.04,
+            neck: -0.10,
+            head: -0.07,
+            shoulderF: 0.56,
+            elbowF: 1.56,
+            shoulderB: 0.16,
+            elbowB: 1.84,
+            thighF: 0.25,
+            shinF: -0.35
+          },
+          ikF: { w: 1, x: 0.118, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.118, y: 0, roll: 0.18 },
+          hands: { F: 'fist', B: 'fist' },
+          expr: 'focus'
+        },
+        // Anticipation: weight back, chamber knee high (FK transitions in)
+        {
+          t: 0.24,
+          ease: 'easeInBack',
+          hip: { x: -0.055, y: 0.062, rot: -0.12 },
+          angles: {
+            spineLower: 0.04,
+            spineMid: 0.08,
+            spineUpper: 0.08,
+            neck: -0.04,
+            head: -0.02,
+            shoulderF: 0.85,
+            elbowF: 1.25,
+            shoulderB: -0.15,
+            elbowB: 1.72,
+            thighF: 1.62,
+            shinF: -1.85,
+            ankleF: 0.28
+          },
+          ikF: { w: 0.0, x: 0.11, y: -0.22, roll: 0.0 },
+          ikB: { w: 1.0, x: -0.105, y: 0, roll: 0.42 },
+          hands: { F: 'fist', B: 'open' },
+          expr: 'focus'
+        },
+        // SNAP PEAK: high whip kick, torso leans back, pivot ball foot roll
+        {
+          t: 0.37,
+          ease: 'easeOutExpo',
+          hip: { x: -0.035, y: 0.015, rot: -0.44 },
+          angles: {
+            spineLower: -0.16,
+            spineMid: -0.14,
+            spineUpper: -0.08,
+            neck: 0.34,
+            head: 0.30,
+            clavicleF: 0.15,
+            shoulderF: 0.12,
+            elbowF: 1.45,
+            clavicleB: -0.08,
+            shoulderB: -0.82,
+            elbowB: 0.55,
+            thighF: 2.38,
+            shinF: -0.04,
+            ankleF: -0.25,
+            toeF: -0.10
+          },
+          ikF: { w: 0.0, x: 0.42, y: -0.52, roll: 0.0 },
+          ikB: { w: 1.0, x: -0.098, y: 0, roll: 0.78 },
+          hands: { F: 'fist', B: 'claw' },
+          expr: 'shout'
+        },
+        // Slight active hang / overshoot
+        {
+          t: 0.47,
+          ease: 'easeInOutSine',
+          hip: { x: -0.040, y: 0.022, rot: -0.41 },
+          angles: {
+            spineLower: -0.14,
+            spineMid: -0.11,
+            spineUpper: -0.06,
+            neck: 0.30,
+            head: 0.27,
+            shoulderF: 0.18,
+            elbowF: 1.42,
+            shoulderB: -0.74,
+            elbowB: 0.65,
+            thighF: 2.30,
+            shinF: -0.14,
+            ankleF: -0.18
+          },
+          ikF: { w: 0.0, x: 0.40, y: -0.48, roll: 0.0 },
+          ikB: { w: 1.0, x: -0.098, y: 0, roll: 0.72 },
+          hands: { F: 'fist', B: 'claw' },
+          expr: 'shout'
+        },
+        // Re-chamber
+        {
+          t: 0.66,
+          ease: 'easeOutCubic',
+          hip: { x: -0.025, y: 0.056, rot: -0.08 },
+          angles: {
+            spineLower: 0.04,
+            spineMid: 0.07,
+            spineUpper: 0.05,
+            neck: -0.06,
+            head: -0.04,
+            shoulderF: 0.64,
+            elbowF: 1.50,
+            shoulderB: -0.05,
+            elbowB: 1.65,
+            thighF: 1.38,
+            shinF: -1.52,
+            ankleF: 0.18
+          },
+          ikF: { w: 0.15, x: 0.14, y: -0.16, roll: 0.10 },
+          ikB: { w: 1.0, x: -0.110, y: 0, roll: 0.32 },
+          hands: { F: 'fist', B: 'fist' },
+          expr: 'focus'
+        },
+        // Plant & settle back into guard
+        {
+          t: 0.86,
+          ease: 'easeOutCubic',
+          hip: { x: 0.006, y: 0.054, rot: 0.10 },
+          angles: {
+            spineLower: 0.06,
+            spineMid: 0.07,
+            spineUpper: 0.05,
+            neck: -0.11,
+            head: -0.08,
+            shoulderF: 0.58,
+            elbowF: 1.58,
+            shoulderB: 0.18,
+            elbowB: 1.86
+          },
+          ikF: { w: 1.0, x: 0.122, y: 0, roll: 0.0 },
+          ikB: { w: 1.0, x: -0.118, y: 0, roll: 0.18 },
+          hands: { F: 'fist', B: 'fist' },
+          expr: 'focus'
+        },
+        {
+          t: 1.0,
+          ease: 'easeInOutSine',
+          hip: { x: 0.0, y: 0.048, rot: 0.08 },
+          angles: {
+            spineLower: 0.05,
+            spineMid: 0.06,
+            spineUpper: 0.04,
+            neck: -0.10,
+            head: -0.07,
+            shoulderF: 0.56,
+            elbowF: 1.56,
+            shoulderB: 0.16,
+            elbowB: 1.84
+          },
+          ikF: { w: 1.0, x: 0.118, y: 0, roll: 0.0 },
+          ikB: { w: 1.0, x: -0.118, y: 0, roll: 0.18 },
+          hands: { F: 'fist', B: 'fist' },
+          expr: 'focus'
+        }
+      ],
+      events: [
+        { t: 0.2, type: 'sfx', data: { name: 'whoosh' } },
+        { t: 0.34, type: 'hitOn', data: { power: 'medium' } },
+        { t: 0.56, type: 'hitOff', data: {} },
+        { t: 0.82, type: 'cancelOn', data: {} }
+      ]
     }
   ];
 
