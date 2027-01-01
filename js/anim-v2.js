@@ -71,6 +71,9 @@
       label: clip.label || clip.id,
       duration: Math.max(0.05, Number(clip.duration) || 0.8),
       loop: Boolean(clip.loop),
+      roll: Array.isArray(clip.roll) ? clip.roll.slice() : null,
+      // Durasi cross-fade masuk: serangan/reaksi lebih singkat agar tetap tajam
+      blend: clip.blend || (/knockdown|hit_|guard|parry/.test(clip.id) || (clip.events || []).some((e) => e.type === 'hitOn') ? 0.085 : 0.11),
       phases: {
         anticipationEnd: clip.phases && clip.phases.anticipationEnd != null ? clip.phases.anticipationEnd : 0.25,
         activeEnd: clip.phases && clip.phases.activeEnd != null ? clip.phases.activeEnd : 0.45
@@ -300,7 +303,7 @@
 
     if (wantBlend) {
       copyPose(player.pose, player.blendFromPose);
-      const dur = (blendOpts && blendOpts.duration != null) ? Number(blendOpts.duration) : 0.12;
+      const dur = (blendOpts && blendOpts.duration != null) ? Number(blendOpts.duration) : clip.blend;
       player.blendDuration = Math.max(0.02, dur || 0.12);
       player.blendTime = 0;
       player.isBlending = true;
@@ -403,6 +406,36 @@
     return 'recovery';
   }
 
+  const ROLL_POINTS = Object.freeze([
+    'waist', 'chest', 'neck', 'head', 'headTop', 'eyes', 'center', 'shieldPos',
+    'clavicleF', 'shoulderF', 'elbowF', 'wristF', 'handF', 'hipF', 'kneeF', 'ankleF', 'ballF', 'toeF',
+    'clavicleB', 'shoulderB', 'elbowB', 'wristB', 'handB', 'hipB', 'kneeB', 'ankleB', 'ballB', 'toeB',
+    'weaponGripF', 'weaponGripB', 'weaponTipF', 'weaponTipB'
+  ]);
+
+  /* Salto: putar seluruh skeleton mengelilingi pinggul, sehingga hitbox, trail,
+     dan kedua renderer membaca pose yang sama. */
+  function applyRoll(skel, clip, t) {
+    if (!clip || !clip.roll) return;
+    const u = clamp((t - clip.roll[0]) / (clip.roll[1] - clip.roll[0]), 0, 1);
+    if (u <= 0 || u >= 1) return;
+    const r = Math.PI * 2 * u * u * (3 - 2 * u) * skel.facing;
+    const c = Math.cos(r);
+    const s = Math.sin(r);
+    const ox = skel.pelvis.x;
+    const oy = skel.pelvis.y;
+    for (let i = 0; i < ROLL_POINTS.length; i++) {
+      const p = skel[ROLL_POINTS[i]];
+      if (!p) continue;
+      const dx = p.x - ox;
+      const dy = p.y - oy;
+      p.x = ox + c * dx - s * dy;
+      p.y = oy + s * dx + c * dy;
+    }
+    skel.weaponAngleF += r;
+    skel.weaponAngleB += r;
+  }
+
   /**
    * RigAdapter — Single Source of Truth untuk seluruh logika tempur (Tahap 4).
    * Kontrak 5 metode sesuai docs/SKELETON_V2_BLUEPRINT.md.
@@ -484,6 +517,7 @@
       }
       const pose = stepPlayer(f.animPlayer, dt, opts);
       Skel.computeSkeletonV2(f, pose || f.animPlayer.pose, f.skel);
+      applyRoll(f.skel, getClip(f.animPlayer.clipId), f.animPlayer.t);
       return f.skel;
     },
 
@@ -510,6 +544,7 @@
     ANGLE_KEYS,
     registerClip,
     getClip,
+    applyRoll,
     listClips,
     sampleClip,
     copyPose,

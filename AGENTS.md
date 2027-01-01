@@ -23,7 +23,7 @@
 ## Status Visual Skinned V2
 - **6 preset hero:** `Andre`, `Yaya Killer`, `Aryasena`, `Yukishiro Akane`, `Emperor`, `Genderuwo`. `RosterV2` (stats/HUD) tetap 2 hero.
 - **Tanpa senjata:** `Emperor` dan `Genderuwo`. **`flight` aktif:** hanya `Andre`.
-- **Rig opsional `beast` (khusus Genderuwo):** aktif otomatis di `bindEngine` dan hanya mengubah mesh. Proporsi bungkuk, lengan panjang, dan `worldScale` di studio berasal dari kode pose studio, belum dibawa ke game.
+- **Rig opsional `beast` (khusus Genderuwo):** mesh aktif otomatis di `bindEngine`; proporsi bungkuk, lengan panjang, kaki pendek, dan `worldScale` 1.24 disusun ulang di `SkinnedAdapterV2` (`buildRigJoints`, di luar blok Astra) tanpa mengubah SkeletonV2. Hitbox tetap mengikuti SkeletonV2.
 - **9 slot modular:** `hair`, `headgear`, `neckwear`, `torsoTop`, `outerBack`, `bottom`, `arms`, `legs`, `weapon`.
 - **Aturan render (Pure Canvas 2D):** 0 gambar pada karakter tempur, 0 `ctx.shadowBlur`, 0 `ctx.filter`, 0 `createLinearGradient`, 0 `ctx.clip()`, 0 alokasi per frame, `save`/`restore` seimbang 1:1, 0 `<select>`.
 - Renderer vektor lama (`RenderBodyV2`/`RenderHeroV2`) tetap dipertahankan sebagai fallback.

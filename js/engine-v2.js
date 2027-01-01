@@ -590,7 +590,7 @@
       f.attack = null;
       f.guarding = false;
       f.tumble = true;
-      f.knockdownTimer = 0.78;
+      f.knockdownTimer = 0.92;
       f.vx = kbX;
       f.vy = Math.min(kbY, -260);
       f.grounded = false;
@@ -1075,8 +1075,8 @@
         if (f.knockdownTimer <= 0 && f.grounded) {
           f.state = 'getup';
           f.tumble = false;
-          f.getupTimer = 0.56;
-          f.invulnTimer = Math.max(f.invulnTimer, 0.35);
+          f.getupTimer = 0.9;
+          f.invulnTimer = Math.max(f.invulnTimer, 0.68);
           this._setClip(f, 'getup_flip');
         }
       } else if (f.state === 'getup') {

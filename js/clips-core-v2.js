@@ -21,7 +21,9 @@
     'run_fwd',
     'dash_fwd',
     'jump_air',
-    'crouch_hold'
+    'crouch_hold',
+    'float_idle',
+    'fly_dash'
   ]);
 
   const DEFENSE_IDS = Object.freeze([
@@ -59,7 +61,7 @@
         {
           t: 0.5,
           ease: 'easeInOutSine',
-          hip: { x: 0.012, y: 0.082, rot: 0.14 },
+          hip: { x: 0.022, y: 0.09, rot: 0.16 },
           angles: {
             spineLower: 0.08, spineMid: 0.09, spineUpper: 0.05,
             neck: -0.17, head: -0.13,
@@ -916,13 +918,13 @@
       ]
     },
 
-    /* 12. GETUP FLIP — bangkit akrobatik/kip-up cepat dari rebah kembali ke idle_stance */
+    /* 12. GETUP — menempel sesaat, lalu dorong bangun bertahap ke idle_stance */
     {
       id: 'getup_flip',
-      label: 'Getup Flip',
-      duration: 0.78,
+      label: 'Getup',
+      duration: 0.9,
       loop: false,
-      phases: { anticipationEnd: 0.24, activeEnd: 0.68 },
+      phases: { anticipationEnd: 0.22, activeEnd: 0.64 },
       keys: [
         // Start flat on back (exact match with knockdown end!)
         {
@@ -942,55 +944,71 @@
           hands: { F: 'relaxed', B: 'relaxed' },
           expr: 'focus'
         },
-        // Coil knees tight to chest for kip-up anticipation
+        // Settle: menempel lantai sesaat sebelum mendorong
         {
-          t: 0.24,
-          ease: 'easeInBack',
-          hip: { x: -0.04, y: 0.415, rot: -1.32 },
+          t: 0.22,
+          ease: 'easeInOutSine',
+          hip: { x: -0.02, y: 0.435, rot: -1.48 },
           angles: {
-            spineLower: 0.12, spineMid: 0.18, spineUpper: 0.16,
-            neck: 0.28, head: 0.24,
-            shoulderF: 1.92, elbowF: 1.48,
-            shoulderB: 1.65, elbowB: 1.56,
-            thighF: 3.85, shinF: -1.78,
-            thighB: 3.65, shinB: -1.68
+            spineLower: 0.02, spineMid: 0.03, spineUpper: 0.04,
+            neck: 0.30, head: 0.22,
+            shoulderF: 2.98, elbowF: 0.40,
+            shoulderB: 2.82, elbowB: 0.22,
+            thighF: 3.24, shinF: -0.34, ankleF: -0.18,
+            thighB: 3.04, shinB: -0.04, ankleB: -0.18
           },
-          ikF: { w: 0.0, x: 0.12, y: -0.18, roll: 0.0 },
-          ikB: { w: 0.0, x: 0.08, y: -0.18, roll: 0.0 },
-          hands: { F: 'open', B: 'open' },
-          expr: 'shout'
+          ikF: { w: 0.0, x: 0.26, y: -0.04, roll: 0.0 },
+          ikB: { w: 0.0, x: 0.34, y: -0.04, roll: 0.0 },
+          hands: { F: 'relaxed', B: 'relaxed' },
+          expr: 'focus'
         },
-        // Explosive kip-up arc into air
+        // Dorong siku: dada terangkat lebih dulu
         {
-          t: 0.50,
-          ease: 'easeOutExpo',
-          hip: { x: 0.02, y: 0.045, rot: 0.06 },
+          t: 0.44,
+          ease: 'easeInOutSine',
+          hip: { x: -0.04, y: 0.37, rot: -0.72 },
           angles: {
-            spineLower: -0.08, spineMid: -0.06, spineUpper: 0.04,
-            neck: 0.06, head: 0.04,
-            clavicleF: 0.18, shoulderF: 0.92, elbowF: 1.32,
-            clavicleB: 0.14, shoulderB: -0.45, elbowB: 1.24,
-            thighF: 1.28, shinF: -1.45,
-            thighB: 0.35, shinB: -0.78
+            spineLower: 0.14, spineMid: 0.2, spineUpper: 0.14,
+            neck: 0.3, head: 0.2,
+            shoulderF: 0.5, elbowF: 0.9,
+            shoulderB: -0.55, elbowB: 0.35,
+            thighF: 2.85, shinF: -1.95,
+            thighB: 2.3, shinB: -1.5
           },
-          ikF: { w: 0.0, x: 0.14, y: -0.18, roll: 0.0 },
-          ikB: { w: 0.0, x: -0.10, y: -0.12, roll: 0.0 },
+          ikF: { w: 1, x: 0.28, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: 0.18, y: 0, roll: 0.0 },
           hands: { F: 'fist', B: 'open' },
-          expr: 'shout'
+          expr: 'focus'
         },
-        // Land low & absorb momentum
+        // Bertumpu lutut, pinggul memimpin
         {
-          t: 0.74,
-          ease: 'easeOutCubic',
-          hip: { x: 0.005, y: 0.145, rot: 0.22 },
+          t: 0.64,
+          ease: 'easeInOutSine',
+          hip: { x: 0.0, y: 0.25, rot: 0.34 },
           angles: {
-            spineLower: 0.14, spineMid: 0.12, spineUpper: 0.06,
+            spineLower: 0.18, spineMid: 0.18, spineUpper: 0.08,
+            neck: -0.3, head: -0.24,
+            shoulderF: 0.5, elbowF: 0.7,
+            shoulderB: 0.1, elbowB: 1.2
+          },
+          ikF: { w: 1, x: 0.165, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.12, y: 0, roll: 0.75 },
+          hands: { F: 'fist', B: 'fist' },
+          expr: 'focus'
+        },
+        // Bangkit separuh
+        {
+          t: 0.83,
+          ease: 'easeInOutSine',
+          hip: { x: 0.012, y: 0.14, rot: 0.24 },
+          angles: {
+            spineLower: 0.12, spineMid: 0.12, spineUpper: 0.06,
             neck: -0.24, head: -0.18,
-            clavicleF: 0.16, shoulderF: 0.58, elbowF: 1.54,
-            clavicleB: 0.14, shoulderB: 0.20, elbowB: 1.82
+            shoulderF: 0.58, elbowF: 1.4,
+            shoulderB: 0.2, elbowB: 1.7
           },
           ikF: { w: 1, x: 0.155, y: 0, roll: 0.0 },
-          ikB: { w: 1, x: -0.145, y: 0, roll: 0.34 },
+          ikB: { w: 1, x: -0.142, y: 0, roll: 0.4 },
           hands: { F: 'fist', B: 'fist' },
           expr: 'focus'
         },
@@ -1012,10 +1030,143 @@
         }
       ],
       events: [
-        { t: 0.26, type: 'sfx', data: { name: 'kip_up' } },
-        { t: 0.72, type: 'step', data: { foot: 'F', heavy: true } },
-        { t: 0.78, type: 'cancelOn', data: {} }
+        { t: 0.3, type: 'sfx', data: { name: 'kip_up' } },
+        { t: 0.66, type: 'step', data: { foot: 'F', heavy: true } },
+        { t: 0.86, type: 'cancelOn', data: {} }
       ]
+    },
+
+    /* Di-port dari pose studio v9_2 (samplePose) ke sudut SkeletonV2. */
+    {
+      id: 'float_idle',
+      label: 'Float Idle',
+      duration: 1.3,
+      loop: true,
+      phases: { anticipationEnd: 0, activeEnd: 0 },
+      keys: [
+        {
+          t: 0, ease: 'easeInOutSine', hip: { x: -0.013, y: -0.002, rot: 0 },
+          angles: {
+            spineLower: 0.07, spineMid: 0.035, spineUpper: -0.106, neck: -0.074, head: 0, shoulderF: 0.559,
+            elbowF: 1.065, wristF: 1.466, thighF: -0.105, shinF: -0.436, ankleF: 0.881, toeF: 0.254,
+            shoulderB: 0.228, elbowB: 0.733, wristB: 0, thighB: 0.96, shinB: -1.117, ankleB: 0.602,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.143, y: -0.067, roll: 0 }, ikB: { w: 0, x: 0.18, y: -0.137, roll: 0 },
+          hands: { F: 'grip', B: 'open' }, expr: 'calm'
+        },
+        {
+          t: 0.25, ease: 'easeInOutSine', hip: { x: -0.008, y: -0.005, rot: 0 },
+          angles: {
+            spineLower: 0.042, spineMid: 0.035, spineUpper: -0.101, neck: -0.068, head: 0, shoulderF: 0.635,
+            elbowF: 0.96, wristF: 1.495, thighF: -0.052, shinF: -0.541, ankleF: 0.881, toeF: 0.254,
+            shoulderB: 0.304, elbowB: 0.628, wristB: 0, thighB: 1.012, shinB: -1.222, ankleB: 0.602,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.137, y: -0.076, roll: 0 }, ikB: { w: 0, x: 0.18, y: -0.152, roll: 0 },
+          hands: { F: 'grip', B: 'open' }, expr: 'calm'
+        },
+        {
+          t: 0.5, ease: 'easeInOutSine', hip: { x: -0.013, y: -0.008, rot: 0 },
+          angles: {
+            spineLower: 0.07, spineMid: 0.035, spineUpper: -0.106, neck: -0.074, head: 0, shoulderF: 0.559,
+            elbowF: 0.96, wristF: 1.571, thighF: -0.105, shinF: -0.541, ankleF: 0.881, toeF: 0.254,
+            shoulderB: 0.228, elbowB: 0.628, wristB: 0, thighB: 0.96, shinB: -1.222, ankleB: 0.602,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.163, y: -0.087, roll: 0 }, ikB: { w: 0, x: 0.157, y: -0.149, roll: 0 },
+          hands: { F: 'grip', B: 'open' }, expr: 'calm'
+        },
+        {
+          t: 0.75, ease: 'easeInOutSine', hip: { x: -0.017, y: -0.005, rot: 0 },
+          angles: {
+            spineLower: 0.098, spineMid: 0.035, spineUpper: -0.11, neck: -0.08, head: 0, shoulderF: 0.483,
+            elbowF: 1.065, wristF: 1.543, thighF: -0.157, shinF: -0.436, ankleF: 0.881, toeF: 0.254,
+            shoulderB: 0.152, elbowB: 0.733, wristB: 0, thighB: 0.908, shinB: -1.117, ankleB: 0.602,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.171, y: -0.078, roll: 0 }, ikB: { w: 0, x: 0.156, y: -0.133, roll: 0 },
+          hands: { F: 'grip', B: 'open' }, expr: 'calm'
+        },
+        {
+          t: 1, ease: 'easeInOutSine', hip: { x: -0.013, y: -0.002, rot: 0 },
+          angles: {
+            spineLower: 0.07, spineMid: 0.035, spineUpper: -0.106, neck: -0.074, head: 0, shoulderF: 0.559,
+            elbowF: 1.065, wristF: 1.466, thighF: -0.105, shinF: -0.436, ankleF: 0.881, toeF: 0.254,
+            shoulderB: 0.228, elbowB: 0.733, wristB: 0, thighB: 0.96, shinB: -1.117, ankleB: 0.602,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.143, y: -0.067, roll: 0 }, ikB: { w: 0, x: 0.18, y: -0.137, roll: 0 },
+          hands: { F: 'grip', B: 'open' }, expr: 'calm'
+        }
+      ],
+      events: []
+    },
+
+    {
+      id: 'fly_dash',
+      label: 'Fly Dash',
+      duration: 0.75,
+      loop: true,
+      phases: { anticipationEnd: 0, activeEnd: 1 },
+      keys: [
+        {
+          t: 0, ease: 'easeInOutSine', hip: { x: -0.082, y: 0.101, rot: 0 },
+          angles: {
+            spineLower: -0.559, spineMid: 0.035, spineUpper: -0.055, neck: 0.382, head: 0, shoulderF: -0.922,
+            elbowF: 0.716, wristF: -1.086, thighF: -1.012, shinF: -0.297, ankleF: 2.085, toeF: 0.254,
+            shoulderB: 1.993, elbowB: 0.663, wristB: 0, thighB: -0.541, shinB: -0.681, ankleB: 2.085,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.489, y: -0.187, roll: 0 }, ikB: { w: 0, x: -0.384, y: -0.078, roll: 0 },
+          hands: { F: 'grip', B: 'fist' }, expr: 'focus'
+        },
+        {
+          t: 0.25, ease: 'easeInOutSine', hip: { x: -0.028, y: 0.122, rot: 0 },
+          angles: {
+            spineLower: -0.611, spineMid: 0.035, spineUpper: -0.048, neck: 0.427, head: 0, shoulderF: -0.824,
+            elbowF: 0.611, wristF: -1.096, thighF: -0.96, shinF: -0.401, ankleF: 2.085, toeF: 0.254,
+            shoulderB: 2.09, elbowB: 0.559, wristB: 0, thighB: -0.489, shinB: -0.785, ankleB: 2.085,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.431, y: -0.169, roll: 0 }, ikB: { w: 0, x: -0.323, y: -0.062, roll: 0 },
+          hands: { F: 'grip', B: 'fist' }, expr: 'focus'
+        },
+        {
+          t: 0.5, ease: 'easeInOutSine', hip: { x: 0.025, y: 0.101, rot: 0 },
+          angles: {
+            spineLower: -0.663, spineMid: 0.035, spineUpper: -0.041, neck: 0.472, head: 0, shoulderF: -0.831,
+            elbowF: 0.611, wristF: -0.981, thighF: -1.012, shinF: -0.401, ankleF: 2.085, toeF: 0.254,
+            shoulderB: 2.083, elbowB: 0.559, wristB: 0, thighB: -0.541, shinB: -0.785, ankleB: 2.085,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.386, y: -0.212, roll: 0 }, ikB: { w: 0, x: -0.284, y: -0.1, roll: 0 },
+          hands: { F: 'grip', B: 'fist' }, expr: 'focus'
+        },
+        {
+          t: 0.75, ease: 'easeInOutSine', hip: { x: -0.028, y: 0.08, rot: 0 },
+          angles: {
+            spineLower: -0.611, spineMid: 0.035, spineUpper: -0.048, neck: 0.427, head: 0, shoulderF: -0.929,
+            elbowF: 0.716, wristF: -0.972, thighF: -1.065, shinF: -0.297, ankleF: 2.085, toeF: 0.254,
+            shoulderB: 1.986, elbowB: 0.663, wristB: 0, thighB: -0.593, shinB: -0.681, ankleB: 2.085,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.444, y: -0.23, roll: 0 }, ikB: { w: 0, x: -0.344, y: -0.116, roll: 0 },
+          hands: { F: 'grip', B: 'fist' }, expr: 'focus'
+        },
+        {
+          t: 1, ease: 'easeInOutSine', hip: { x: -0.082, y: 0.101, rot: 0 },
+          angles: {
+            spineLower: -0.559, spineMid: 0.035, spineUpper: -0.055, neck: 0.382, head: 0, shoulderF: -0.922,
+            elbowF: 0.716, wristF: -1.086, thighF: -1.012, shinF: -0.297, ankleF: 2.085, toeF: 0.254,
+            shoulderB: 1.993, elbowB: 0.663, wristB: 0, thighB: -0.541, shinB: -0.681, ankleB: 2.085,
+            toeB: 0.254
+          },
+          ikF: { w: 0, x: -0.489, y: -0.187, roll: 0 }, ikB: { w: 0, x: -0.384, y: -0.078, roll: 0 },
+          hands: { F: 'grip', B: 'fist' }, expr: 'focus'
+        }
+      ],
+      events: []
     }
   ];
 

@@ -3404,14 +3404,14 @@ const SH_BIND = {
  female: { nearFwd: -8.2, nearDown: -0.6, farFwd: 12.6, farDown: 6.3 }
 };
 const CLIP_ID_MAP = {
- idle_stance: 0, idle_breath: 0, walk_fwd: 0, walk_back: 0, walk_loop: 0, run_fwd: 0, dash_fwd: 0, staff_idle: 0, scythe_idle: 0,
+ idle_stance: 0, idle_breath: 0, getup_flip: 2, walk_fwd: 0, walk_back: 0, walk_loop: 0, run_fwd: 0, dash_fwd: 0, staff_idle: 0, scythe_idle: 0,
  guard_hold: 1, parry_snap: 1,
  crouch_hold: 2, crouch_test: 2,
  kick_snap: 3, unarmed_1: 3, unarmed_2: 3, staff_1: 3, scythe_1: 3,
  overhead_swing: 4, unarmed_3: 4, staff_3: 4, scythe_3: 4,
  knockdown: 5, hit_stagger: 5,
  spin_slash: 6, staff_2: 6, scythe_2: 6,
- salto_flip: 7, jump_air: 7, getup_flip: 7,
+ salto_flip: 7, jump_air: 7,
  float_idle: 8,
  fly_dash: 9
 };
@@ -3422,9 +3422,100 @@ function setBall(idx, ankle, toe, ball) {
  if (validPt(ball)) { setJ(idx, ball.x, ball.y); return; }
  setJ(idx, lerp(ankle.x, toe.x, 0.68), lerp(ankle.y, toe.y, 0.68));
 }
+function smooth01(t, a, b) {
+ const u = Math.max(0, Math.min(1, (t - a) / (b - a)));
+ return u * u * (3 - 2 * u);
+}
+// Putaran visual klip: spin_slash memutar badan penuh, salto_flip melaporkan roll
+// (joint-nya sudah diputar di RigAdapter; nilai ini untuk aksesori Astra).
+function spinYawFor(clipId, phase) { return clipId === 'spin_slash' ? Math.PI * 2 * smooth01(phase, 0.245, 0.645) : 0; }
+function flipRollFor(clipId, phase) { return clipId === 'salto_flip' ? Math.PI * 2 * smooth01(phase, 0.2, 0.84) : 0; }
 function resolveClipId(id) {
  if (Number.isInteger(id) && id >= 0 && id < 10) return id;
  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(CLIP_ID_MAP, id) ? CLIP_ID_MAP[id] : 0;
+}
+/* Rig opsional (Genderuwo/beast): susun ulang JOINTS_OUT dari arah tulang SkeletonV2
+ * dengan panjang tulang RIGS.beast. Hanya membaca skeleton, tanpa alokasi. */
+const RIG_FOOT_FIX = Math.atan2(0.042, 0.055) - Math.atan2(20, 48);
+function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+function rigOf(cfg) {
+ const id = A.OutfitV2 && A.OutfitV2.rigId ? A.OutfitV2.rigId(cfg) : null;
+ return (id && A.RIGS && A.RIGS[id]) || null;
+}
+function rigSpine(idx, a, b, hunch, len) {
+ const ang = Math.atan2(b.x - a.x, a.y - b.y) + hunch;
+ const k = idx * 2;
+ setJ(idx + 1, JOINTS_OUT[k] + Math.sin(ang) * len, JOINTS_OUT[k + 1] - Math.cos(ang) * len);
+ return ang;
+}
+function rigArm(idx, ox, oy, sh, el, wr, rig, sc, floorY) {
+ const u = rig.armUpper * sc, l = rig.armLower * sc, reach = l + rig.handReach * sc;
+ let a = Math.atan2(el.x - sh.x, el.y - sh.y);
+ let b = Math.atan2(wr.x - el.x, wr.y - el.y);
+ // Tangan panjang tidak boleh menembus lantai: putar seluruh lengan ke atas.
+ const ax = u * Math.sin(a) + reach * Math.sin(b), ay = u * Math.cos(a) + reach * Math.cos(b);
+ const cap = floorY + rig.handFloor * sc - oy;
+ if (ay > cap) {
+  const len = Math.hypot(ax, ay);
+  if (len > 1 && Math.abs(cap) < len) {
+   const adj = Math.atan2((ax < 0 ? -1 : 1) * Math.sqrt(len * len - cap * cap), cap) - Math.atan2(ax, ay);
+   a += adj; b += adj;
+  }
+ }
+ setJ(idx, ox, oy);
+ setJ(idx + 1, ox + Math.sin(a) * u, oy + Math.cos(a) * u);
+ setJ(idx + 2, ox + Math.sin(a) * u + Math.sin(b) * l, oy + Math.cos(a) * u + Math.cos(b) * l);
+}
+function rigLeg(idx, hx, hy, hip, knee, ankle, toe, ball, pelvis, rootY, rig, sc, facing, lift) {
+ const srcBallX = validPt(ball) ? ball.x : lerp(ankle.x, toe.x, 0.68);
+ const srcBallY = validPt(ball) ? ball.y : lerp(ankle.y, toe.y, 0.68);
+ const ws = rig.worldScale;
+ const bx = JOINTS_OUT[0] + (srcBallX - pelvis.x) * ws * rig.stanceScale;
+ const by = rootY - (rootY - srcBallY) * ws * lift + rig.ballY * sc;
+ const fa = Math.atan2(srcBallY - ankle.y, (srcBallX - ankle.x) * facing) - RIG_FOOT_FIX;
+ const footLen = Math.hypot(rig.footX, rig.footY) * sc;
+ const fx = Math.cos(fa) * footLen * facing, fy = Math.sin(fa) * footLen;
+ const th = rig.thigh * sc, sh = rig.shin * sc;
+ const dx = bx - fx - hx, dy = by - fy - hy;
+ const raw = Math.hypot(dx, dy) || 1;
+ const d = Math.max(Math.abs(th - sh) + 1, Math.min(th + sh - 0.5, raw));
+ const ux = dx / raw, uy = dy / raw;
+ const bend = (ankle.x - hip.x) * (knee.y - hip.y) - (ankle.y - hip.y) * (knee.x - hip.x) < 0 ? -1 : 1;
+ const q = bend * Math.acos(Math.max(-1, Math.min(1, (th * th + d * d - sh * sh) / (2 * th * d))));
+ const c = Math.cos(q), s = Math.sin(q);
+ const axW = hx + ux * d, ayW = hy + uy * d;
+ setJ(idx, hx, hy);
+ setJ(idx + 1, hx + (ux * c - uy * s) * th, hy + (ux * s + uy * c) * th);
+ setJ(idx + 2, axW, ayW);
+ setJ(idx + 3, axW + fx, ayW + fy);
+ const ta = Math.atan2(toe.y - srcBallY, toe.x - srcBallX);
+ setJ(idx + 4, axW + fx + Math.cos(ta) * rig.toe * sc, Math.min(rootY, ayW + fy + Math.sin(ta) * rig.toe * sc));
+}
+function buildRigJoints(skel, rig, sc, facing) {
+ const p = skel.pelvis, n = skel.neck, h = skel.head;
+ const w = validPt(skel.waist) ? skel.waist : p, ch = validPt(skel.chest) ? skel.chest : n;
+ const rootX = skel.root ? skel.root.x : p.x;
+ const rootY = skel.root ? skel.root.y : Math.max(skel.toeF.y, skel.toeB.y);
+ const ws = rig.worldScale;
+ // 1 = tegak (bungkuk penuh), 0 = rebah (bungkuk dilepas agar punggung rata di lantai).
+ const up = clamp01(((p.y - n.y) / (Math.hypot(n.x - p.x, n.y - p.y) || 1) - 0.2) / 0.6);
+ const lift = lerp(1, rig.pyScale, up);
+ const height = Math.max((rootY - p.y) * ws * lift, rig.downY * sc * (1 - up));
+ setJ(0, rootX + (p.x - rootX) * ws, rootY - height);
+ const hk = up * facing * Math.PI / 180;
+ rigSpine(0, p, w, rig.hunch[0] * hk, rig.spine[0] * sc);
+ rigSpine(1, w, ch, rig.hunch[1] * hk, rig.spine[1] * sc);
+ rigSpine(2, w, ch, rig.hunch[2] * hk, rig.spine[2] * sc);
+ const ua = rigSpine(3, ch, n, rig.hunch[3] * hk, rig.spine[3] * sc);
+ rigSpine(4, n, h, rig.hunch[4] * hk, rig.spine[4] * sc);
+ const fwdX = Math.cos(ua) * facing, fwdY = Math.sin(ua) * facing;
+ const downX = -Math.sin(ua), downY = Math.cos(ua);
+ const sx = JOINTS_OUT[6], sy = JOINTS_OUT[7], yo = rig.shoulderY * sc;
+ const hipX = JOINTS_OUT[0], hipY = JOINTS_OUT[1], hh = rig.hipHalf * sc * facing;
+ rigLeg(6, hipX + hh, hipY, skel.hipB, skel.kneeB, skel.ankleB, skel.toeB, skel.ballB, p, rootY, rig, sc, facing, lift);
+ rigArm(11, sx + (fwdX * rig.farShoulderX) * sc + downX * yo, sy + (fwdY * rig.farShoulderX) * sc + downY * yo, skel.shoulderB, skel.elbowB, skel.wristB, rig, sc, rootY);
+ rigLeg(14, hipX - hh, hipY, skel.hipF, skel.kneeF, skel.ankleF, skel.toeF, skel.ballF, p, rootY, rig, sc, facing, lift);
+ rigArm(19, sx + (fwdX * rig.nearShoulderX) * sc + downX * yo, sy + (fwdY * rig.nearShoulderX) * sc + downY * yo, skel.shoulderF, skel.elbowF, skel.wristF, rig, sc, rootY);
 }
 function mapOutfit(presetOrCfg) {
  const presets = A.OutfitV2 && A.OutfitV2.presets;
@@ -3444,7 +3535,7 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
  const isFemale = sex === 'female';
  const torsoLen = Math.hypot(n.x - p.x, n.y - p.y);
  const neutralTorso = skel.worldHeight > 1 ? skel.worldHeight * (isFemale ? NEUTRAL_TORSO_RATIO.female : NEUTRAL_TORSO_RATIO.male) : torsoLen;
- const scale = neutralTorso > 1 ? neutralTorso / BIND_TORSO : (o.scale > 0 ? o.scale : 1);
+ let scale = neutralTorso > 1 ? neutralTorso / BIND_TORSO : (o.scale > 0 ? o.scale : 1);
  const facing = o.facing === -1 ? -1 : (o.facing === 1 ? 1 : (skel.facing === -1 ? -1 : 1));
  const waist = validPt(w) ? w : { x: lerp(p.x, n.x, 0.273), y: lerp(p.y, n.y, 0.273) };
  const chest = validPt(ch) ? ch : { x: lerp(p.x, n.x, 0.691), y: lerp(p.y, n.y, 0.691) };
@@ -3489,6 +3580,11 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
  setJ(20, skel.elbowF.x, skel.elbowF.y);
  setJ(21, skel.wristF.x, skel.wristF.y);
  const cfg = mapOutfit(outfitConfig);
+ const rig = rigOf(cfg);
+ if (rig) {
+  scale *= rig.worldScale;
+  buildRigJoints(skel, rig, scale, facing);
+ }
  let weaponAngle = Number.isFinite(o.weaponAngle) ? o.weaponAngle : undefined;
  if (weaponAngle === undefined) {
   const grip = validPt(skel.weaponGripF) ? skel.weaponGripF : skel.wristF;
@@ -3506,7 +3602,8 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
   screenScale: o.screenScale > 0 ? o.screenScale : scale,
   palette: o.palette || 'kulit',
   groundY: Number.isFinite(o.groundY) ? o.groundY / scale : undefined,
-  spinYaw: Number.isFinite(o.spinYaw) ? o.spinYaw : 0,
+  spinYaw: o.spinYaw ? o.spinYaw : spinYawFor(o.clipId, o.phase || 0),
+  flipRoll: flipRollFor(o.clipId, o.phase || 0),
   shadow: !!(o.shadowMode !== undefined ? o.shadowMode : o.shadow),
   shadowEyes: !!o.shadowEyes,
   smear: o.smearVfx !== undefined ? !!o.smearVfx : (o.smear !== undefined ? !!o.smear : false),
@@ -3534,6 +3631,8 @@ A.SkinnedAdapterV2 = {
  mapOutfit: mapOutfit,
  resolveClipId: resolveClipId,
  CLIP_ID_MAP: CLIP_ID_MAP,
+ rigOf: rigOf,
+ joints: JOINTS_OUT,
  BIND_TORSO: BIND_TORSO,
  NECK_BIND_LEN: NECK_BIND_LEN
 };

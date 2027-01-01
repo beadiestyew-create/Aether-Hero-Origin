@@ -731,6 +731,14 @@
         ctx.setTransform(ui.dpr, 0, 0, ui.dpr, 0, 0);
       }
 
+      function visualHeadTop(f, headY, presetKey) {
+        if (ui.renderer !== 'skinned' || !SkinnedV2) return headY;
+        const preset = OutfitV2.presets[presetKey];
+        const rig = preset ? SkinnedV2.rigOf(preset) : null;
+        const k = rig ? rig.worldScale : 1;
+        return f.y - (f.y - headY) * k - getHoverOffset(f.side);
+      }
+
       function updateCamera(dt) {
         const p1 = duel.p1;
         const p2 = duel.p2;
@@ -746,7 +754,8 @@
         const p2Head = (p2.skel && p2.skel.head && Number.isFinite(p2.skel.head.y))
           ? p2.skel.head.y - (p2.skel.headR || 12) * 2.2
           : p2.y - (isShort ? 130 : 150);
-        const headTop = Math.min(p1Head, p2Head);
+        // Rig besar (Genderuwo) dan hover terbang menaikkan puncak kepala di layar.
+        const headTop = Math.min(visualHeadTop(p1, p1Head, ui.p1Preset), visualHeadTop(p2, p2Head, ui.p2Preset));
         const airLift = Math.max(0, EngineV2.FLOOR_Y - minY);
 
         const spanX = Math.abs(p2.x - p1.x) + (isShort ? 360 : 320);
