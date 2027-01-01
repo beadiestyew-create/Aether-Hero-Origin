@@ -285,7 +285,9 @@
       blendTime: 0,
       isBlending: false,
       lastEvent: null,
-      lastEventAge: 99
+      lastEventAge: 99,
+      rollCarry: 0, // sisa rotasi saat salto terputus
+      rollCarryTime: 0
     };
   }
 
@@ -294,6 +296,13 @@
     if (!clip) return null;
 
     const prevId = player.clipId;
+    // Salto yang terputus: simpan sudut putar (jalur terpendek) agar dilepas bertahap.
+    if (prevId !== clip.id) {
+      let carry = currentRoll(player);
+      if (carry > Math.PI) carry -= Math.PI * 2;
+      player.rollCarry = carry;
+      player.rollCarryTime = carry ? ROLL_RELEASE : 0;
+    }
     const explicitBlend = blendOpts && blendOpts.blend != null ? Boolean(blendOpts.blend) : null;
     const wantBlend =
       prevId &&
@@ -355,6 +364,7 @@
       }
 
       player.t = nextT;
+      player.rollCarryTime = Math.max(0, player.rollCarryTime - safeDt);
       collectEvents(clip, prevT, nextT, wrapped, (ev, c) => {
         player.lastEvent = ev;
         player.lastEventAge = 0;
@@ -413,17 +423,31 @@
     'weaponGripF', 'weaponGripB', 'weaponTipF', 'weaponTipB'
   ]);
 
+  const ROLL_RELEASE = 0.22;
+
+  function clipRoll(clip, t) {
+    if (!clip || !clip.roll) return 0;
+    const u = clamp((t - clip.roll[0]) / (clip.roll[1] - clip.roll[0]), 0, 1);
+    return u <= 0 || u >= 1 ? 0 : Math.PI * 2 * u * u * (3 - 2 * u);
+  }
+
+  /* Total sudut putar yang sedang tampak (tanpa arah hadap). */
+  function currentRoll(player) {
+    const w = player.rollCarryTime / ROLL_RELEASE;
+    return clipRoll(getClip(player.clipId), player.t) + (w > 0 ? player.rollCarry * w * w * (3 - 2 * w) : 0);
+  }
+
   /* Salto: putar seluruh skeleton mengelilingi pinggul, sehingga hitbox, trail,
      dan kedua renderer membaca pose yang sama. */
-  function applyRoll(skel, clip, t) {
-    if (!clip || !clip.roll) return;
-    const u = clamp((t - clip.roll[0]) / (clip.roll[1] - clip.roll[0]), 0, 1);
-    if (u <= 0 || u >= 1) return;
-    const r = Math.PI * 2 * u * u * (3 - 2 * u) * skel.facing;
+  function applyRoll(skel, clip, t, player) {
+    const angle = player ? currentRoll(player) : clipRoll(clip, t);
+    if (!angle) return;
+    const r = angle * skel.facing;
     const c = Math.cos(r);
     const s = Math.sin(r);
     const ox = skel.pelvis.x;
     const oy = skel.pelvis.y;
+    let low = -Infinity;
     for (let i = 0; i < ROLL_POINTS.length; i++) {
       const p = skel[ROLL_POINTS[i]];
       if (!p) continue;
@@ -431,6 +455,16 @@
       const dy = p.y - oy;
       p.x = ox + c * dx - s * dy;
       p.y = oy + s * dx + c * dy;
+      if (p.y > low && i < ROLL_POINTS.length - 4) low = p.y; // tanpa titik senjata
+    }
+    // Rotasi sisa pada pose rendah tidak boleh menembus lantai.
+    const sink = player && player.rollCarryTime > 0 && skel.root ? low - skel.root.y : 0;
+    if (sink > 0) {
+      skel.pelvis.y -= sink;
+      for (let i = 0; i < ROLL_POINTS.length; i++) {
+        const p = skel[ROLL_POINTS[i]];
+        if (p) p.y -= sink;
+      }
     }
     skel.weaponAngleF += r;
     skel.weaponAngleB += r;
@@ -517,7 +551,7 @@
       }
       const pose = stepPlayer(f.animPlayer, dt, opts);
       Skel.computeSkeletonV2(f, pose || f.animPlayer.pose, f.skel);
-      applyRoll(f.skel, getClip(f.animPlayer.clipId), f.animPlayer.t);
+      applyRoll(f.skel, getClip(f.animPlayer.clipId), f.animPlayer.t, f.animPlayer);
       return f.skel;
     },
 

@@ -3407,7 +3407,7 @@ const CLIP_ID_MAP = {
  idle_stance: 0, idle_breath: 0, getup_flip: 2, walk_fwd: 0, walk_back: 0, walk_loop: 0, run_fwd: 0, dash_fwd: 0, staff_idle: 0, scythe_idle: 0,
  guard_hold: 1, parry_snap: 1,
  crouch_hold: 2, crouch_test: 2,
- kick_snap: 3, unarmed_1: 3, unarmed_2: 3, staff_1: 3, scythe_1: 3,
+ kick_snap: 3, kick_front: 3, unarmed_1: 3, unarmed_2: 3, staff_1: 3, scythe_1: 3,
  overhead_swing: 4, unarmed_3: 4, staff_3: 4, scythe_3: 4,
  knockdown: 5, hit_stagger: 5,
  spin_slash: 6, staff_2: 6, scythe_2: 6,
@@ -3517,6 +3517,14 @@ function buildRigJoints(skel, rig, sc, facing) {
  rigLeg(14, hipX - hh, hipY, skel.hipF, skel.kneeF, skel.ankleF, skel.toeF, skel.ballF, p, rootY, rig, sc, facing, lift);
  rigArm(19, sx + (fwdX * rig.nearShoulderX) * sc + downX * yo, sy + (fwdY * rig.nearShoulderX) * sc + downY * yo, skel.shoulderF, skel.elbowF, skel.wristF, rig, sc, rootY);
 }
+/* Rebah: tebal mesh Genderuwo melewati sendi, jadi seluruh rig diangkat seperlunya.
+ * Urutan pad mengikuti JOINTS_OUT (satuan bind); hitbox tidak berubah. */
+const RIG_FLOOR_PAD = new Float32Array([38, 46, 52, 52, 40, 46, 20, 18, 12, 8, 8, 30, 18, 16, 20, 18, 12, 8, 8, 30, 18, 16]);
+function clampRigFloor(floorY, sc) {
+ let sink = 0;
+ for (let i = 0; i < 22; i++) sink = Math.max(sink, JOINTS_OUT[i * 2 + 1] + RIG_FLOOR_PAD[i] * sc - floorY);
+ if (sink > 0) for (let i = 0; i < 22; i++) JOINTS_OUT[i * 2 + 1] -= sink;
+}
 function mapOutfit(presetOrCfg) {
  const presets = A.OutfitV2 && A.OutfitV2.presets;
  if (!presetOrCfg) return presets ? presets.polos : {};
@@ -3584,6 +3592,9 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
  if (rig) {
   scale *= rig.worldScale;
   buildRigJoints(skel, rig, scale, facing);
+  if (o.clipId === 'knockdown' || o.clipId === 'getup_flip') {
+   clampRigFloor(Number.isFinite(o.groundY) ? o.groundY : (skel.root ? skel.root.y : p.y), scale);
+  }
  }
  let weaponAngle = Number.isFinite(o.weaponAngle) ? o.weaponAngle : undefined;
  if (weaponAngle === undefined) {
@@ -3632,6 +3643,7 @@ A.SkinnedAdapterV2 = {
  resolveClipId: resolveClipId,
  CLIP_ID_MAP: CLIP_ID_MAP,
  rigOf: rigOf,
+ spinYawFor: spinYawFor,
  joints: JOINTS_OUT,
  BIND_TORSO: BIND_TORSO,
  NECK_BIND_LEN: NECK_BIND_LEN

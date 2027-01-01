@@ -62,6 +62,14 @@
         <button type="button" class="ctrl-btn" id="btnRestart"><span>Restart</span></button>
       </div>
 
+      <div class="ctrl-group" id="moveGroup" style="flex-wrap: wrap;">
+        <span style="font-size:10px;opacity:0.75;padding:0 4px;">P1</span>
+        <button type="button" class="ctrl-btn" data-move="jab" title="Z"><span>Jab</span></button>
+        <button type="button" class="ctrl-btn" data-move="kick" title="X"><span>Kick</span></button>
+        <button type="button" class="ctrl-btn" data-move="spin_slash" title="C"><span>Spin</span></button>
+        <button type="button" class="ctrl-btn" data-move="salto_flip" title="V"><span>Salto</span></button>
+      </div>
+
       <div class="ctrl-group" id="speedGroup">
         <button type="button" class="ctrl-btn" data-speed="0.5"><span>0.5×</span></button>
         <button type="button" class="ctrl-btn active" data-speed="1"><span>1.0×</span></button>
@@ -108,7 +116,7 @@
         <button type="button" class="ctrl-btn" data-shadow="on"><span>On</span></button>
       </div>
 
-      <div class="key-hint" id="keyHint">P1: A/D · W · S · J atk · K dash · L guard · U sig · I ult · M sfx</div>
+      <div class="key-hint" id="keyHint">P1: A/D · W · S · J atk · K dash · L guard · U sig · I ult · Z jab · X kick · C spin · V salto · M sfx</div>
     </div>
 
     <!-- RESULT OVERLAY -->
@@ -231,6 +239,7 @@
       let visuals = { p1: null, p2: null };
       let lastFrameDt = 0;
 
+      const MOVE_KEYS = { KeyZ: 'jab', KeyX: 'kick', KeyC: 'spin_slash', KeyV: 'salto_flip' };
       const TRAIL_MAX = 7;
       const TRAIL_COLORS = {
         andre: { core: '#F9C251', edge: '#A855F7' },
@@ -381,7 +390,9 @@
       function updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed, hoverY) {
         const tr = vis.trail;
         const pal = TRAIL_COLORS[presetKey];
-        if (!tr || !pal || isDisarmed) {
+        const move = f.state === 'attack' && f.attack ? f.attack.move : null;
+        // Jab/kick adalah serangan tubuh: tanpa jejak senjata.
+        if (!tr || !pal || isDisarmed || move === 'jab' || move === 'kick') {
           resetTrailState(tr);
           return;
         }
@@ -394,10 +405,13 @@
         }
         const hOff = hoverY || 0;
         const maxY = EngineV2.FLOOR_Y + 4;
-        const tx = tip.x;
+        // Samakan dengan pemendekan proyeksi badan saat spin_slash.
+        const yaw = Math.cos(SkinnedV2.spinYawFor(f.clipId, f.animPlayer ? f.animPlayer.t : 0));
+        const tx = sk.pelvis.x + (tip.x - sk.pelvis.x) * yaw;
+        const gx = sk.pelvis.x + (grip.x - sk.pelvis.x) * yaw;
         const tyRaw = tip.y - hOff;
         const ty = tyRaw > maxY ? maxY : tyRaw;
-        const bxRaw = grip.x + (tip.x - grip.x) * 0.55;
+        const bxRaw = gx + (tx - gx) * 0.55;
         const byRaw = (grip.y - hOff) + (tyRaw - (grip.y - hOff)) * 0.55;
         const by = byRaw > maxY ? maxY : byRaw;
 
@@ -489,6 +503,22 @@
         ctx.restore();
       }
 
+      // Skin menentukan mode terbang dan apakah senjata bisa terlepas.
+      function syncSkinFlags() {
+        if (!duel) return;
+        const skinned = ui.renderer === 'skinned' && Boolean(SkinnedV2);
+        for (const side of ['p1', 'p2']) {
+          const f = duel[side];
+          const preset = skinned ? OutfitV2.presets[side === 'p2' ? ui.p2Preset : ui.p1Preset] : null;
+          duel.setFlight(side, preset ? Boolean(preset.flight && preset.flight.enabled) : f.mobility === 'flight');
+          f.noDisarm = Boolean(preset && preset.weapon === 'none');
+        }
+      }
+
+      function doMove(name) {
+        if (duel && !ui.paused) duel.triggerMove('p1', name);
+      }
+
       function createVisualState(fighter) {
         const h = (fighter.skel && fighter.skel.worldHeight) || Skel.BASE_HEIGHT * fighter.scale;
         return {
@@ -515,6 +545,7 @@
         v.bodyState = SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null;
         v.resetSpring = true;
         resetTrailState(v.trail);
+        syncSkinFlags();
       }
 
       function onEngineEvent(ev) {
@@ -677,6 +708,7 @@
         cam.x = (duel.p1.x + duel.p2.x) * 0.5;
         cam.y = EngineV2.FLOOR_Y - (ui.viewH < 460 ? 68 : 96);
         syncHud();
+        syncSkinFlags();
       }
 
       function formatClock(sec) {
@@ -908,7 +940,8 @@
         if (ui.renderer === 'skinned' && SkinnedV2) {
           const presetKey = f.side === 'p2' ? ui.p2Preset : ui.p1Preset;
           const rawPreset = (OutfitV2 && OutfitV2.presets && OutfitV2.presets[presetKey]) || (OutfitV2 && OutfitV2.presets && OutfitV2.presets.polos);
-          const isDisarmed = Boolean(f.weaponThrown || f.disarmed || f.weapon === 'none');
+          const isDisarmed = Boolean(f.weaponThrown || f.disarmed || f.weapon === 'none' ||
+            (rawPreset && rawPreset.weapon === 'none'));
           const outfitCfg = rawPreset && typeof rawPreset === 'object'
             ? copyOutfitScratch(vis.outfitScratch, rawPreset, isDisarmed)
             : presetKey;
@@ -1065,12 +1098,18 @@
         AudioV2.unlock();
         if (e.code === 'KeyM' && !e.repeat) toggleSfx();
         keys[e.code] = true;
+        const move = MOVE_KEYS[e.code];
+        if (move && !e.repeat) doMove(move);
       });
       window.addEventListener('keyup', (e) => {
         keys[e.code] = false;
       });
 
       // UI Controls
+      document.querySelectorAll('#moveGroup .ctrl-btn').forEach((btn) => {
+        btn.addEventListener('click', () => doMove(btn.getAttribute('data-move')));
+      });
+
       document.querySelectorAll('#modeGroup .ctrl-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           ui.mode = btn.getAttribute('data-mode');
@@ -1241,6 +1280,9 @@
         triggerUlt(slot, opts) {
           if (!duel) return null;
           return duel.triggerUlt(slot === 'p2' ? 'p2' : 'p1', Object.assign({ force: true }, opts || {}));
+        },
+        triggerMove(slot, name) {
+          return duel ? duel.triggerMove(slot === 'p2' ? 'p2' : 'p1', name) : false;
         },
         triggerDisarm(slot) {
           if (!duel) return false;
