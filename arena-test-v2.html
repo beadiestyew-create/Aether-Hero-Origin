@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Aether Hero: Origin — Arena Sandbox V2</title>
   <link rel="stylesheet" href="css/arena-v2.css">
 </head>
@@ -60,6 +60,7 @@
       <div class="ctrl-group">
         <button type="button" class="ctrl-btn active" id="btnPlay"><span>Pause</span></button>
         <button type="button" class="ctrl-btn" id="btnRestart"><span>Restart</span></button>
+        <button type="button" class="ctrl-btn" id="btnFull" aria-pressed="false" hidden><span>Full</span></button>
       </div>
 
       <div class="ctrl-group" id="moveGroup" style="flex-wrap: wrap;">
@@ -205,8 +206,11 @@
       const resP2Dmg = document.getElementById('resP2Dmg');
 
       const saved = Storage ? Storage.loadSettings() : { sfxVol: 0.75 };
+      const initialSfxVol = saved.sfxVol != null ? saved.sfxVol : 0.75;
+      const initialSfxOn = initialSfxVol > 0;
       if (AudioV2) {
-        AudioV2.setVolume(saved.sfxVol != null ? saved.sfxVol : 0.75);
+        AudioV2.setVolume(initialSfxOn ? initialSfxVol : 0);
+        AudioV2.setMuted(!initialSfxOn);
       }
 
       const ui = {
@@ -221,7 +225,7 @@
         shadowMode: false,
         showHitbox: false,
         swapped: false,
-        sfxOn: !(AudioV2 && AudioV2.isMuted()),
+        sfxOn: initialSfxOn,
         viewW: 1280,
         viewH: 720,
         dpr: 1
@@ -754,10 +758,13 @@
         }
       }
 
+      const arenaRoot = document.querySelector('.arena-root');
+
       function resizeCanvas() {
+        const rect = arenaRoot ? arenaRoot.getBoundingClientRect() : null;
         ui.dpr = Math.min(2, window.devicePixelRatio || 1);
-        ui.viewW = window.innerWidth;
-        ui.viewH = window.innerHeight;
+        ui.viewW = Math.max(1, Math.round((rect && rect.width) || window.innerWidth));
+        ui.viewH = Math.max(1, Math.round((rect && rect.height) || window.innerHeight));
         canvas.width = Math.round(ui.viewW * ui.dpr);
         canvas.height = Math.round(ui.viewH * ui.dpr);
         ctx.setTransform(ui.dpr, 0, 0, ui.dpr, 0, 0);
@@ -904,8 +911,14 @@
       function drawHitboxDebug(f) {
         const b = Rig.getBounds(f);
         const c = Rig.getAnchor(f, 'center');
-        const tip = Rig.getAnchor(f, f.weapon && f.weapon !== 'none' ? 'weaponTip' : 'handF');
+        const seg = duel && duel.getStrikeSegment ? duel.getStrikeSegment(f) : null;
+        const start = seg ? seg.start : c;
+        const tip = seg ? seg.end : Rig.getAnchor(f, f.weapon && f.weapon !== 'none' ? 'weaponTip' : 'handF');
         const active = f.state === 'attack' && f.attack && f.attack.elapsed >= f.attack.hitOn && f.attack.elapsed <= f.attack.hitOff;
+        const capsuleR = b.radius * 1.15;
+        const segAng = Math.atan2(tip.y - start.y, tip.x - start.x);
+        const nx = -Math.sin(segAng) * capsuleR;
+        const ny = Math.cos(segAng) * capsuleR;
 
         ctx.save();
         ctx.strokeStyle = f.side === 'p1' ? 'rgba(245,196,66,0.75)' : 'rgba(255,77,166,0.75)';
@@ -917,10 +930,18 @@
         ctx.strokeStyle = active ? 'rgba(251,113,133,0.95)' : 'rgba(56,189,248,0.45)';
         ctx.lineWidth = active ? 2.4 : 1.2;
         ctx.beginPath();
-        ctx.moveTo(c.x, c.y);
-        ctx.lineTo(c.x + f.facing * b.meleeReach, c.y);
-        ctx.moveTo(c.x + f.facing * b.meleeReach, c.y - 12);
-        ctx.lineTo(c.x + f.facing * b.meleeReach, c.y + 12);
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(tip.x, tip.y);
+        ctx.stroke();
+
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(start.x + nx, start.y + ny);
+        ctx.lineTo(tip.x + nx, tip.y + ny);
+        ctx.arc(tip.x, tip.y, capsuleR, segAng + Math.PI * 0.5, segAng - Math.PI * 0.5, true);
+        ctx.lineTo(start.x - nx, start.y - ny);
+        ctx.arc(start.x, start.y, capsuleR, segAng - Math.PI * 0.5, segAng + Math.PI * 0.5, true);
+        ctx.closePath();
         ctx.stroke();
 
         ctx.fillStyle = active ? '#fb7185' : '#38bdf8';
@@ -1086,15 +1107,34 @@
 
       function toggleSfx() {
         ui.sfxOn = !ui.sfxOn;
+        if (ui.sfxOn) {
+          // Restore a positive volume (survives reloads that saved sfxVol = 0).
+          const saved = Storage ? Storage.loadSettings() : { sfxVol: 0.75 };
+          const v = saved.sfxVol != null ? saved.sfxVol : 0.75;
+          AudioV2.setVolume(v > 0 ? v : 0.75);
+        } else {
+          AudioV2.setVolume(0);
+        }
         AudioV2.setMuted(!ui.sfxOn);
         btnSfx.classList.toggle('toggle-on', ui.sfxOn);
         btnSfx.querySelector('span').textContent = ui.sfxOn ? 'SFX: ON' : 'SFX: OFF';
-        if (Storage) Storage.saveSettings({ sfxVol: ui.sfxOn ? 0.75 : 0 });
+        if (Storage) Storage.saveSettings({ sfxVol: AudioV2.getVolume() });
       }
 
       // First user interaction unlocks Web Audio
+      const PREVENT_SCROLL_KEYS = {
+        Space: true,
+        ArrowUp: true,
+        ArrowDown: true,
+        ArrowLeft: true,
+        ArrowRight: true
+      };
+      function clearKeys() {
+        for (const k in keys) keys[k] = false;
+      }
       window.addEventListener('pointerdown', () => AudioV2.unlock(), { once: true });
       window.addEventListener('keydown', (e) => {
+        if (PREVENT_SCROLL_KEYS[e.code]) e.preventDefault();
         AudioV2.unlock();
         if (e.code === 'KeyM' && !e.repeat) toggleSfx();
         keys[e.code] = true;
@@ -1103,6 +1143,10 @@
       });
       window.addEventListener('keyup', (e) => {
         keys[e.code] = false;
+      });
+      window.addEventListener('blur', clearKeys);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) clearKeys();
       });
 
       // UI Controls
@@ -1200,6 +1244,8 @@
         btnHitbox.classList.toggle('toggle-on', ui.showHitbox);
       });
 
+      btnSfx.classList.toggle('toggle-on', ui.sfxOn);
+      btnSfx.querySelector('span').textContent = ui.sfxOn ? 'SFX: ON' : 'SFX: OFF';
       btnSfx.addEventListener('click', toggleSfx);
 
       document.getElementById('btnSwap').addEventListener('click', () => {
@@ -1212,7 +1258,69 @@
         initDuel();
       });
 
+      const btnFull = document.getElementById('btnFull');
+      const fsEnabled = Boolean(document.fullscreenEnabled);
+      if (btnFull) {
+        btnFull.hidden = !fsEnabled;
+        if (fsEnabled) {
+          const syncFullscreenUI = () => {
+            const active = Boolean(document.fullscreenElement);
+            btnFull.classList.toggle('toggle-on', active);
+            btnFull.setAttribute('aria-pressed', active ? 'true' : 'false');
+            const label = btnFull.querySelector('span');
+            if (label) label.textContent = active ? 'Exit' : 'Full';
+          };
+          const tryLockLandscape = async () => {
+            try {
+              if (screen.orientation && typeof screen.orientation.lock === 'function') {
+                await screen.orientation.lock('landscape');
+              }
+            } catch (_) {}
+          };
+          const tryUnlockOrientation = () => {
+            try {
+              if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+                screen.orientation.unlock();
+              }
+            } catch (_) {}
+          };
+          const handleFullscreenChange = () => {
+            const active = Boolean(document.fullscreenElement);
+            syncFullscreenUI();
+            if (active) tryLockLandscape();
+            else tryUnlockOrientation();
+            resizeCanvas();
+            requestAnimationFrame(resizeCanvas);
+          };
+          btnFull.addEventListener('click', async () => {
+            btnFull.blur();
+            try {
+              if (document.fullscreenElement) {
+                await document.exitFullscreen();
+              } else if (arenaRoot && typeof arenaRoot.requestFullscreen === 'function') {
+                await arenaRoot.requestFullscreen({ navigationUI: 'hide' });
+              }
+            } catch (_) {
+              try {
+                if (!document.fullscreenElement && arenaRoot && typeof arenaRoot.requestFullscreen === 'function') {
+                  await arenaRoot.requestFullscreen();
+                }
+              } catch (__) {}
+            }
+            syncFullscreenUI();
+            resizeCanvas();
+            requestAnimationFrame(resizeCanvas);
+          });
+          document.addEventListener('fullscreenchange', handleFullscreenChange);
+          syncFullscreenUI();
+        }
+      }
+
       window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => requestAnimationFrame(resizeCanvas));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resizeCanvas);
+      }
 
       // Debug hook for Playwright verification
       window.__ARENA_V2__ = {

@@ -326,29 +326,39 @@
         if (b.owner === 'p1' && !b.hitDone && !b1) b1 = b;
         if (b.owner === 'p2' && !b.hitDone && !b2) b2 = b;
       }
-      if (b1 && b2 && Math.abs(b1.y - b2.y) < 160 && Math.abs(b1.x - b2.x) < 1100) {
-        const p1Power = (p1.baseAtk || 450) * (1 + (p1.energy || 70) * 0.005) * (0.94 + rng() * 0.12);
-        const p2Power = (p2.baseAtk || 450) * (1 + (p2.energy || 70) * 0.005) * (0.94 + rng() * 0.12);
-        b1.inStruggle = true;
-        b2.inStruggle = true;
-        b1.hitDone = true;
-        b2.hitDone = true;
-        const cx = (b1.x + b2.x) * 0.5;
-        const cy = (b1.y + b2.y) * 0.5;
-        state.beamStruggle = {
-          duration: BEAM_STRUGGLE_DUR,
-          elapsed: 0,
-          cx,
-          cy,
-          p1Power,
-          p2Power,
-          p1Beam: b1,
-          p2Beam: b2,
-          ratio: 0.5
-        };
-        engine._emit('beamStruggle', { x: cx, y: cy, p1Elem: b1.elem, p2Elem: b2.elem });
-        engine._emit('impactFrame', { dur: 0.052, dark: true });
-        return;
+      if (b1 && b2 && b1.facing !== b2.facing) {
+        const left = b1.facing > 0 ? b1 : b2;
+        const right = b1.facing > 0 ? b2 : b1;
+        const cosL = Math.cos(left.angle || 0);
+        const cosR = Math.cos(right.angle || 0);
+        const midX = (left.x + right.x) * 0.5;
+        const yL = Math.abs(cosL) > 0.1 ? left.y + Math.tan(left.angle || 0) * (midX - left.x) : left.y;
+        const yR = Math.abs(cosR) > 0.1 ? right.y + Math.tan(right.angle || 0) * (midX - right.x) : right.y;
+        const intersects = left.x <= right.x + 60 && (right.x - left.x) < 1100 && Math.abs(yL - yR) < 160;
+        if (intersects) {
+          const p1Power = (p1.baseAtk || 450) * (1 + (p1.energy || 70) * 0.005) * (0.94 + rng() * 0.12);
+          const p2Power = (p2.baseAtk || 450) * (1 + (p2.energy || 70) * 0.005) * (0.94 + rng() * 0.12);
+          b1.inStruggle = true;
+          b2.inStruggle = true;
+          b1.hitDone = true;
+          b2.hitDone = true;
+          const cx = (b1.x + b2.x) * 0.5;
+          const cy = (b1.y + b2.y) * 0.5;
+          state.beamStruggle = {
+            duration: BEAM_STRUGGLE_DUR,
+            elapsed: 0,
+            cx,
+            cy,
+            p1Power,
+            p2Power,
+            p1Beam: b1,
+            p2Beam: b2,
+            ratio: 0.5
+          };
+          engine._emit('beamStruggle', { x: cx, y: cy, p1Elem: b1.elem, p2Elem: b2.elem });
+          engine._emit('impactFrame', { dur: 0.052, dark: true });
+          return;
+        }
       }
     }
 

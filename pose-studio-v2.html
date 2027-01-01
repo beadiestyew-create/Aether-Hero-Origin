@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Aether Hero: Origin — Pose Studio V2</title>
   <link rel="stylesheet" href="css/studio-v2.css">
 </head>
@@ -18,6 +18,7 @@
         <div class="pill" id="phasePill"><span>FASE: <strong id="phaseText">IDLE</strong></span></div>
         <div class="pill"><span>SPEED: <strong id="speedBadge">1.0×</strong></span></div>
         <div class="pill"><span>RIG: <strong id="rigBadge">MALE 1:6.0</strong></span></div>
+        <button type="button" class="btn-copy" id="btnFull" aria-pressed="false" hidden><span>Full</span></button>
         <button type="button" class="btn-copy" id="btnCopyJson"><span>Salin JSON</span></button>
       </div>
     </header>
@@ -1394,8 +1395,54 @@
         }
       };
 
+      const studioShell = document.querySelector('.studio-shell');
+      const btnFull = document.getElementById('btnFull');
+      const fsEnabled = Boolean(document.fullscreenEnabled);
+      if (btnFull) {
+        btnFull.hidden = !fsEnabled;
+        if (fsEnabled) {
+          const syncFullscreenUI = () => {
+            const active = Boolean(document.fullscreenElement);
+            btnFull.classList.toggle('toggle-on', active);
+            btnFull.setAttribute('aria-pressed', active ? 'true' : 'false');
+            const label = btnFull.querySelector('span');
+            if (label) label.textContent = active ? 'Exit' : 'Full';
+          };
+          const handleFullscreenChange = () => {
+            syncFullscreenUI();
+            resizeCanvas();
+            requestAnimationFrame(resizeCanvas);
+          };
+          btnFull.addEventListener('click', async () => {
+            btnFull.blur();
+            try {
+              if (document.fullscreenElement) {
+                await document.exitFullscreen();
+              } else if (studioShell && typeof studioShell.requestFullscreen === 'function') {
+                await studioShell.requestFullscreen({ navigationUI: 'hide' });
+              }
+            } catch (_) {
+              try {
+                if (!document.fullscreenElement && studioShell && typeof studioShell.requestFullscreen === 'function') {
+                  await studioShell.requestFullscreen();
+                }
+              } catch (__) {}
+            }
+            syncFullscreenUI();
+            resizeCanvas();
+            requestAnimationFrame(resizeCanvas);
+          });
+          document.addEventListener('fullscreenchange', handleFullscreenChange);
+          syncFullscreenUI();
+        }
+      }
+
       // Init
       window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', () => requestAnimationFrame(resizeCanvas));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', resizeCanvas);
+      }
       if (window.ResizeObserver) {
         new ResizeObserver(resizeCanvas).observe(canvasWrap);
       }

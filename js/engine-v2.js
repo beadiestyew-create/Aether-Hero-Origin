@@ -480,10 +480,13 @@
         const away = f.x >= opp.x ? 1 : -1;
         // Bila punggung sudah dekat dinding, salto maju melewati lawan.
         const room = away > 0 ? WORLD_W - WALL_PAD - f.x : f.x - WALL_PAD;
+        const flipDir = room < 150 ? -away : away;
         f.state = 'evade';
         f.attack = null;
         f.moveTimer = mv.duration;
-        f.vx = (room < 150 ? -away : away) * mv.hop;
+        f.vx = flipDir * mv.hop;
+        f.vy = -620;
+        f.grounded = false;
         this._setClip(f, name);
       } else {
         const meta = this.Rig.getClipMeta(name === 'jab' ? this._jabClip(f) : (name === 'kick' ? 'kick_front' : name));
@@ -982,25 +985,43 @@
       if (bActive && !b.dead && !a.dead) this._testSingleHit(b, a, bb, ab, bc, ac);
     }
 
+    getStrikeSegment(att) {
+      const atk = att && att.attack;
+      const mv = atk && atk.move ? MOVES[atk.move] : null;
+      const limb = mv && mv.limb;
+      const hasWeap = !limb && Boolean(att && att.weapon && att.weapon !== 'none');
+      const start = this.Rig.getAnchor(att, limb === 'toeF' ? 'hipF' : (hasWeap ? 'weaponGripF' : 'center'));
+      const end = this.Rig.getAnchor(att, limb || (hasWeap ? 'weaponTip' : 'handF'));
+      const attBounds = this.Rig.getBounds(att);
+      const reach = limb ? attBounds.height * mv.reach : attBounds.meleeReach * ((mv && mv.reachMul) || 1);
+      return { start, end, reach, limb, hasWeap, mv };
+    }
+
     _testSingleHit(att, def, attBounds, defBounds, attCenter, defCenter) {
       const atk = att.attack;
       if (!atk || atk.hasHit) return;
 
-      const mv = atk.move ? MOVES[atk.move] : null;
-      const limb = mv && mv.limb;
-      const hasWeap = !limb && att.weapon && att.weapon !== 'none';
-      const strikeStart = this.Rig.getAnchor(att, limb === 'toeF' ? 'hipF' : (hasWeap ? 'weaponGripF' : 'center'));
-      const strikeEnd = this.Rig.getAnchor(att, limb || (hasWeap ? 'weaponTip' : 'handF'));
-      const reach = limb ? attBounds.height * mv.reach : attBounds.meleeReach * ((mv && mv.reachMul) || 1);
+      const { start: strikeStart, end: strikeEnd, reach, hasWeap, mv } = this.getStrikeSegment(att);
+      const allAround = Boolean(mv && mv.allAround);
 
       const segDist = distPointToSeg(defCenter.x, defCenter.y, strikeStart.x, strikeStart.y, strikeEnd.x, strikeEnd.y);
       const dx = (defCenter.x - attCenter.x) * att.facing;
       const dy = Math.abs(defCenter.y - attCenter.y);
-      const inSegment = segDist <= defBounds.radius * 1.15;
-      const behind = mv && mv.allAround ? reach * 0.6 : defBounds.radius * 0.35;
-      const inReach = dx >= -behind && dx <= reach + defBounds.radius && dy <= Math.max(attBounds.height, defBounds.height) * 0.85;
+      const maxDy = Math.max(attBounds.height, defBounds.height) * 0.85;
+      const vecX = (strikeEnd.x - strikeStart.x) * att.facing;
+      const vecY = strikeEnd.y - strikeStart.y;
+      const vecLen = Math.hypot(vecX, vecY);
+      const tipForward = (strikeEnd.x - attCenter.x) * att.facing;
+      const aimedForward = tipForward >= -attBounds.radius * 0.35 && (vecLen < 8 || vecX >= Math.abs(vecY) * 0.45);
 
-      if (inSegment || inReach) {
+      const inSegment = segDist <= defBounds.radius * 1.15 &&
+        (allAround || (dx >= -defBounds.radius * 0.35 && tipForward >= -attBounds.radius * 0.5));
+      const inUnarmedClose = !hasWeap && !allAround && aimedForward &&
+        dx >= -defBounds.radius * 0.25 &&
+        dx <= reach + defBounds.radius * 0.65 &&
+        dy <= maxDy;
+
+      if (inSegment || inUnarmedClose) {
         atk.hasHit = true;
         const stepMult = mv ? mv.dmg : (atk.step === 2 ? 1.55 : (atk.step === 1 ? 1.20 : 1.0));
         const baseDmg = (att.baseAtk || 450) * stepMult;
@@ -1019,6 +1040,7 @@
       const out = emptyInput();
       if (f.dead || opp.dead || this.finished) return out;
 
+      const dtProb = (ratePerSec) => 1 - Math.pow(1 - clamp(ratePerSec, 0, 0.999), dt);
       const ai = f.ai;
       ai.thinkTimer -= dt;
       ai.retreatTimer = Math.max(0, ai.retreatTimer - dt);
@@ -1062,9 +1084,9 @@
       }
 
       const spinReady = f.spin_slashCd <= 0 && f.en >= MOVES.spin_slash.cost && f.grounded;
-      // Punish: lawan sedang pemulihan setelah ayunannya meleset.
+      // Punish: lawan sedang pemulihan setelah ayunannya meleset (dikalibrasi per detik).
       const whiffed = opp.state === 'attack' && opp.attack && opp.attack.elapsed > opp.attack.hitOff;
-      if (spinReady && whiffed && dist <= fb.meleeReach * 1.2 && this.rng() < 0.12) {
+      if (spinReady && whiffed && dist <= fb.meleeReach * 1.2 && this.rng() < dtProb(0.52)) {
         out.move = 'spin_slash';
         return out;
       }
@@ -1072,7 +1094,7 @@
       // Brief tactical retreat after finishing a combo
       if (ai.retreatTimer > 0) {
         out.moveX = -dir;
-        if (f.en >= COSTS.dash && dist < fb.meleeReach * 0.9 && this.rng() < 0.03) {
+        if (f.en >= COSTS.dash && dist < fb.meleeReach * 0.9 && this.rng() < dtProb(0.84)) {
           out.dash = true;
         }
         return out;
@@ -1109,15 +1131,15 @@
       // Sorcery usage based on archetype
       if (this.Sorcery && dist > fb.meleeReach * 0.95) {
         if (f.ultCd <= 0 && f.en >= this.Sorcery.ULT_COST && dist < 820) {
-          const ultProb = f.archetype === 'zoner' ? 0.032 : 0.014;
-          if (this.rng() < ultProb) {
+          const ultRate = f.archetype === 'zoner' ? 0.86 : 0.57;
+          if (this.rng() < dtProb(ultRate)) {
             out.ult = true;
             return out;
           }
         }
         if (f.sigCd <= 0 && f.en >= this.Sorcery.SIG_COST && dist < 760) {
-          const sigProb = f.archetype === 'zoner' ? 0.055 : 0.022;
-          if (this.rng() < sigProb) {
+          const sigRate = f.archetype === 'zoner' ? 0.96 : 0.74;
+          if (this.rng() < dtProb(sigRate)) {
             out.sig = true;
             return out;
           }
@@ -1127,10 +1149,10 @@
       // Approach opponent aggressively (assassin dashes more often)
       out.moveX = dir;
       if (dist > fb.meleeReach * 1.9 && f.dashCd <= 0 && f.en >= COSTS.dash) {
-        const dashChance = f.archetype === 'assassin' ? 0.08 : 0.035;
-        if (this.rng() < dashChance) out.dash = true;
+        const dashRate = f.archetype === 'assassin' ? 0.99 : 0.88;
+        if (this.rng() < dtProb(dashRate)) out.dash = true;
       }
-      if (f.grounded && dist > fb.meleeReach * 1.3 && dist < fb.meleeReach * 2.4 && this.rng() < 0.008) {
+      if (f.grounded && dist > fb.meleeReach * 1.3 && dist < fb.meleeReach * 2.4 && this.rng() < dtProb(0.38)) {
         out.jump = true;
       }
       return out;
@@ -1364,6 +1386,7 @@
       const a = this.p1;
       const b = this.p2;
       if (a.state === 'knockdown' || b.state === 'knockdown' || a.dead || b.dead) return;
+      if (a.state === 'evade' || b.state === 'evade') return;
       if (Math.abs(a.y - b.y) > 95) return;
 
       const minDist = (this.Rig.getBounds(a).radius + this.Rig.getBounds(b).radius) * 1.58;
