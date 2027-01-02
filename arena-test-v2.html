@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Aether Hero: Origin — Arena Sandbox V2</title>
+  <meta name="theme-color" content="#070d1c">
+  <link rel="manifest" href="./manifest.json">
   <link rel="stylesheet" href="css/arena-v2.css">
 </head>
 <body>
@@ -828,6 +830,8 @@
       }
 
       function updateVisualSprings(dt) {
+        // Renderer Skinned V2 (Astra) menggambar rambut/jubah sendiri: Verlet lama dilewati.
+        if (ui.renderer === 'skinned' && SkinnedV2) return;
         const list = [
           { f: duel.p1, v: visuals.p1 },
           { f: duel.p2, v: visuals.p2 }

@@ -100,16 +100,33 @@
     return Skel.DEFAULT_ANGLES[propName] != null ? Skel.DEFAULT_ANGLES[propName] : 0;
   }
 
-  function resolveIK(key, side) {
+  /* 4 objek scratch statis untuk resolveIK (0 alokasi). Pemanggil tidak boleh
+     menyimpan referensi lintas panggilan; sampleClip langsung menyalin nilainya.
+     Butuh objek sendiri? Kirim `out` sebagai argumen ke-3. */
+  const _ikScratch = [
+    { w: 1, x: 0, y: 0, roll: 0 },
+    { w: 1, x: 0, y: 0, roll: 0 },
+    { w: 1, x: 0, y: 0, roll: 0 },
+    { w: 1, x: 0, y: 0, roll: 0 }
+  ];
+  let _ikScratchIdx = 0;
+
+  function resolveIK(key, side, out) {
+    const dst = out || _ikScratch[_ikScratchIdx++ & 3];
     const ik = key[side];
     const defX = side === 'ikF' ? 0.065 : -0.075;
-    if (!ik) return { w: 1, x: defX, y: 0, roll: 0 };
-    return {
-      w: ik.w != null ? ik.w : 1,
-      x: ik.x != null ? ik.x : defX,
-      y: ik.y != null ? ik.y : 0,
-      roll: ik.roll != null ? ik.roll : 0
-    };
+    if (!ik) {
+      dst.w = 1;
+      dst.x = defX;
+      dst.y = 0;
+      dst.roll = 0;
+      return dst;
+    }
+    dst.w = ik.w != null ? ik.w : 1;
+    dst.x = ik.x != null ? ik.x : defX;
+    dst.y = ik.y != null ? ik.y : 0;
+    dst.roll = ik.roll != null ? ik.roll : 0;
+    return dst;
   }
 
   /**
@@ -220,6 +237,7 @@
   }
 
   const _blendScratch = Skel.createEmptyPose();
+  const _clipProbe = Skel.createEmptyPose(); // sampel awal klip baru (carry hip.y)
 
   function copyPose(src, dst) {
     if (!src || !dst) return dst;
@@ -287,7 +305,9 @@
       lastEvent: null,
       lastEventAge: 99,
       rollCarry: 0, // sisa rotasi saat salto terputus
-      rollCarryTime: 0
+      rollCarryTime: 0,
+      hipYCarry: 0, // sisa tinggi pinggul saat salto terputus
+      hipYCarryTime: 0
     };
   }
 
@@ -296,12 +316,21 @@
     if (!clip) return null;
 
     const prevId = player.clipId;
+    let hipDstY = 0;
+    let hipCarried = false;
     // Salto yang terputus: simpan sudut putar (jalur terpendek) agar dilepas bertahap.
     if (prevId !== clip.id) {
       let carry = currentRoll(player);
       if (carry > Math.PI) carry -= Math.PI * 2;
       player.rollCarry = carry;
       player.rollCarryTime = carry ? ROLL_RELEASE : 0;
+      // Tinggi pinggul (hip.y) ikut dilepas halus, bukan meloncat ke pose klip baru.
+      sampleClip(clip, resetTime !== false ? 0 : player.t, _clipProbe);
+      hipDstY = _clipProbe.hip.y;
+      const hipCarry = player.pose.hip.y - hipDstY;
+      player.hipYCarry = Math.abs(hipCarry) > 1e-4 ? hipCarry : 0;
+      player.hipYCarryTime = player.hipYCarry ? ROLL_RELEASE : 0;
+      hipCarried = player.hipYCarry !== 0;
     }
     const explicitBlend = blendOpts && blendOpts.blend != null ? Boolean(blendOpts.blend) : null;
     const wantBlend =
@@ -312,8 +341,13 @@
 
     if (wantBlend) {
       copyPose(player.pose, player.blendFromPose);
+      if (hipCarried) player.blendFromPose.hip.y = hipDstY; // hip.y dipegang carry, bukan blend pose
       const dur = (blendOpts && blendOpts.duration != null) ? Number(blendOpts.duration) : clip.blend;
-      player.blendDuration = Math.max(0.02, dur || 0.12);
+      // Transisi dari salto: samakan tempo pelepasan roll/hip dengan blend pose.
+      const durEff = player.rollCarryTime > 0 && !(blendOpts && blendOpts.duration != null)
+        ? Math.max(dur || 0.12, ROLL_RELEASE)
+        : dur;
+      player.blendDuration = Math.max(0.02, durEff || 0.12);
       player.blendTime = 0;
       player.isBlending = true;
     } else {
@@ -365,6 +399,7 @@
 
       player.t = nextT;
       player.rollCarryTime = Math.max(0, player.rollCarryTime - safeDt);
+      player.hipYCarryTime = Math.max(0, player.hipYCarryTime - safeDt);
       collectEvents(clip, prevT, nextT, wrapped, (ev, c) => {
         player.lastEvent = ev;
         player.lastEventAge = 0;
@@ -384,9 +419,17 @@
     if (player.isBlending) {
       sampleClip(clip, player.t, _blendScratch);
       const rawA = clamp(player.blendTime / player.blendDuration, 0, 1);
-      blendPose(player.blendFromPose, _blendScratch, EASE.easeOutCubic(rawA), player.pose);
+      // Saat sisa salto sedang dilepas: kurva S agar pose ikut mulus (tanpa loncatan).
+      const alpha = player.rollCarryTime > 0 ? rawA * rawA * (3 - 2 * rawA) : EASE.easeOutCubic(rawA);
+      blendPose(player.blendFromPose, _blendScratch, alpha, player.pose);
     } else {
       sampleClip(clip, player.t, player.pose);
+    }
+
+    // Sisa carry hip.y (salto terpotong) dilepas bertahap mengikuti roll carry.
+    if (player.hipYCarryTime > 0) {
+      const hw = player.hipYCarryTime / ROLL_RELEASE;
+      player.pose.hip.y += player.hipYCarry * hw * hw * (3 - 2 * hw);
     }
 
     if (overrides) {

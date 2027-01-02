@@ -1,0 +1,26 @@
+{
+  "name": "Aether Hero: Origin",
+  "short_name": "Aether Hero",
+  "description": "Pertarungan 2D prosedural di atas rig Skeleton V2 — HTML, JS, dan Canvas 2D murni.",
+  "lang": "id",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#070d1c",
+  "theme_color": "#070d1c",
+  "icons": [
+    {
+      "src": "./assets/art/andre_portrait.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/art/yaya_killer_portrait.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
+}

@@ -253,10 +253,16 @@
     ctx.restore();
   }
 
+  /* Scratch internal untuk traceSculptedSegment (sekali pakai, tanpa simpan referensi). */
+  const _SEG_SCRATCH = { tx: 0, ty: 0, nx: 0, ny: 0, len: 0 };
+
   /**
    * Menghitung vektor normal menghadap depan (+1) relatif terhadap segmen (ax,ay)->(bx,by).
+   * `out` opsional: isi objek milik pemanggil agar 0 alokasi. Pemanggil yang menyimpan
+   * dua hasil sekaligus (mis. render-body-v2 f1 & f2) WAJIB memakai `out` berbeda atau
+   * membiarkan default (objek baru) — jangan berbagi satu scratch berurutan.
    */
-  function segmentFrame(ax, ay, bx, by, facing) {
+  function segmentFrame(ax, ay, bx, by, facing, out) {
     const dx = bx - ax;
     const dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
@@ -267,6 +273,14 @@
     const f = facing === -1 ? -1 : 1;
     const nx = ty * f;
     const ny = -tx * f;
+    if (out) {
+      out.tx = tx;
+      out.ty = ty;
+      out.nx = nx;
+      out.ny = ny;
+      out.len = len;
+      return out;
+    }
     return { tx, ty, nx, ny, len };
   }
 
@@ -274,7 +288,7 @@
    * Menggambar segmen anggota gerak sculpted bezier tunggal (untuk preview / fallback).
    */
   function traceSculptedSegment(ctx, ax, ay, bx, by, r0F, r0B, rmF, rmB, r1F, r1B, facing, midT) {
-    const fr = segmentFrame(ax, ay, bx, by, facing);
+    const fr = segmentFrame(ax, ay, bx, by, facing, _SEG_SCRATCH);
     const t = midT != null ? midT : 0.42;
     const mx = ax + (bx - ax) * t;
     const my = ay + (by - ay) * t;

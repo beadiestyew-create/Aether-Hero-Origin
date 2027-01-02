@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Aether Hero: Origin — Pose Studio V2</title>
+  <meta name="theme-color" content="#070d1c">
+  <link rel="manifest" href="./manifest.json">
   <link rel="stylesheet" href="css/studio-v2.css">
 </head>
 <body>
@@ -29,8 +31,8 @@
           <canvas id="studioCanvas"></canvas>
 
           <div class="hud-overlay">
-            <div class="hud-line" id="hudRig">RIG <b>male</b> · facing <b>+1</b> · h=<b>124×2.2</b></div>
-            <div class="hud-line" id="hudIK">IK F(w=<b>1.00</b> r=<b>0.00</b>) · B(w=<b>1.00</b> r=<b>0.18</b>)</div>
+            <div class="hud-line" id="hudRig">SRC vector · MODE hero (normal) · RIG male · facing +1</div>
+            <div class="hud-line" id="hudIK">IK F(w=1.00 r=0.00) · B(w=1.00 r=0.18)</div>
           </div>
 
           <div class="event-toast" id="eventToast"><span id="eventToastText">EVENT</span></div>
@@ -263,6 +265,9 @@
       const rigBadge = document.getElementById('rigBadge');
       const hudRig = document.getElementById('hudRig');
       const hudIK = document.getElementById('hudIK');
+      // Cache string HUD terakhir: DOM hanya disentuh saat nilainya berubah.
+      let lastRigText = '';
+      let lastIkText = '';
       const eventToast = document.getElementById('eventToast');
       const eventToastText = document.getElementById('eventToastText');
       const clipLabel = document.getElementById('clipLabel');
@@ -305,6 +310,7 @@
           { id: 'unarmed_1', label: 'Jab' },
           { id: 'unarmed_2', label: 'Hook' },
           { id: 'unarmed_3', label: 'Upper' },
+          { id: 'kick_front', label: 'Kick F' },
           { id: 'spin_slash', label: 'Spin' },
           { id: 'salto_flip', label: 'Salto' },
           { header: 'Star Staff' },
@@ -351,6 +357,7 @@
         renderMode: 'hero', // 'hero' | 'mannequin' | 'rig' | 'combo'
         theme: 'classic', // 'classic' | 'shadow'
         rigMode: 'male', // 'male' | 'female' | 'both'
+        weapon: 'none', // 'none' | 'star_staff' | 'scythe'
         facing: 1,
         clipCat: 'gerak',
         clipId: 'idle_stance',
@@ -822,7 +829,7 @@
           actors.male.facing = state.facing;
           actors.male.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(actors.male, pose, actors.male.skel);
-          Anim.applyRoll(actors.male.skel, Anim.getClip(player.clipId), player.t);
+          Anim.applyRoll(actors.male.skel, Anim.getClip(player.clipId), player.t, player);
           drawList.push({
             actor: actors.male,
             label: 'MALE (1:6.0) · ANDRE'
@@ -833,7 +840,7 @@
           actors.female.facing = state.facing;
           actors.female.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(actors.female, pose, actors.female.skel);
-          Anim.applyRoll(actors.female.skel, Anim.getClip(player.clipId), player.t);
+          Anim.applyRoll(actors.female.skel, Anim.getClip(player.clipId), player.t, player);
           drawList.push({
             actor: actors.female,
             label: 'FEMALE (1:5.8) · YAYA'
@@ -846,7 +853,7 @@
           target.facing = state.facing;
           target.baseHeight = Skel.BASE_HEIGHT * state.unitScale;
           Skel.computeSkeletonV2(target, pose, target.skel);
-          Anim.applyRoll(target.skel, Anim.getClip(player.clipId), player.t);
+          Anim.applyRoll(target.skel, Anim.getClip(player.clipId), player.t, player);
           const lbl = activeRig === 'female' ? 'FEMALE (1:5.8) · YAYA' : 'MALE (1:6.0) · ANDRE';
           drawList.push({ actor: target, label: lbl });
         }
@@ -1015,10 +1022,16 @@
         const primary = drawList[0].actor;
         const srcTag = state.renderSource;
         const dispMode = state.theme === 'shadow' ? 'shadow' : 'normal';
-        hudRig.innerHTML =
-          `SRC <b>${srcTag}</b> · MODE <b>${state.renderMode}</b> (${dispMode}) · RIG <b>${state.rigMode === 'both' ? 'dual' : primary.bodyType}</b> · facing <b>${state.facing === 1 ? '+1' : '-1'}</b>`;
-        hudIK.innerHTML =
-          `IK F(w=<b>${pose.ikF.w.toFixed(2)}</b> r=<b>${pose.ikF.roll.toFixed(2)}</b>) · B(w=<b>${pose.ikB.w.toFixed(2)}</b> r=<b>${pose.ikB.roll.toFixed(2)}</b>)`;
+        const rigText = `SRC ${srcTag} · MODE ${state.renderMode} (${dispMode}) · RIG ${state.rigMode === 'both' ? 'dual' : primary.bodyType} · facing ${state.facing === 1 ? '+1' : '-1'}`;
+        if (rigText !== lastRigText) {
+          lastRigText = rigText;
+          hudRig.textContent = rigText;
+        }
+        const ikText = `IK F(w=${pose.ikF.w.toFixed(2)} r=${pose.ikF.roll.toFixed(2)}) · B(w=${pose.ikB.w.toFixed(2)} r=${pose.ikB.roll.toFixed(2)})`;
+        if (ikText !== lastIkText) {
+          lastIkText = ikText;
+          hudIK.textContent = ikText;
+        }
 
         if (state.toastTimer > 0) {
           state.toastTimer -= rawDt;
@@ -1043,6 +1056,16 @@
         });
       }
 
+      // Badge rig: saat Skinned V2 aktif, jangan pernah kembali ke rasio vektor.
+      function updateRigBadge() {
+        if (state.renderSource === 'skinned_v2') {
+          rigBadge.textContent = state.rigMode === 'both' ? 'DUAL SKINNED V2' : `SKINNED V2 · ${state.skinnedPreset.toUpperCase()}`;
+        } else {
+          rigBadge.textContent =
+            state.rigMode === 'male' ? 'MALE 1:6.0' : state.rigMode === 'female' ? 'FEMALE 1:5.8' : 'DUAL COMPARE';
+        }
+      }
+
       function setSourceUI(src) {
         // Nilai tak dikenal (termasuk sumber lama yang sudah dihapus) jatuh ke Vektor Lama
         const next = src === 'skinned_v2' ? src : 'vector';
@@ -1053,12 +1076,7 @@
         if (skinnedV2Panel) {
           skinnedV2Panel.style.display = next === 'skinned_v2' ? '' : 'none';
         }
-        if (next === 'skinned_v2') {
-          rigBadge.textContent = state.rigMode === 'both' ? 'DUAL SKINNED V2' : `SKINNED V2 · ${state.skinnedPreset.toUpperCase()}`;
-        } else {
-          rigBadge.textContent =
-            state.rigMode === 'male' ? 'MALE 1:6.0' : state.rigMode === 'female' ? 'FEMALE 1:5.8' : 'DUAL COMPARE';
-        }
+        updateRigBadge();
         document.querySelectorAll('#rigSeg .seg-btn').forEach((b) => {
           b.classList.toggle('active', b.getAttribute('data-rig') === state.rigMode);
         });
@@ -1076,9 +1094,7 @@
         document.querySelectorAll('#rigSeg .seg-btn').forEach((b) => {
           b.classList.toggle('active', b.getAttribute('data-rig') === state.rigMode);
         });
-        if (state.renderSource === 'skinned_v2') {
-          rigBadge.textContent = `SKINNED V2 · ${val.toUpperCase()}`;
-        }
+        updateRigBadge();
         resetSprings();
       });
 
@@ -1107,8 +1123,8 @@
 
       bindSegmented('rigSeg', 'rig', (val) => {
         state.rigMode = val;
-        rigBadge.textContent =
-          val === 'male' ? 'MALE 1:6.0' : val === 'female' ? 'FEMALE 1:5.8' : 'DUAL COMPARE';
+        // Badge Skinned V2 tidak ditimpa rasio vektor saat Proporsi Rig diklik.
+        updateRigBadge();
         resetSprings();
       });
 
@@ -1317,8 +1333,7 @@
             document.querySelectorAll('#rigSeg .seg-btn').forEach((b) => {
               b.classList.toggle('active', b.getAttribute('data-rig') === opts.rigMode);
             });
-            rigBadge.textContent =
-              opts.rigMode === 'male' ? 'MALE 1:6.0' : opts.rigMode === 'female' ? 'FEMALE 1:5.8' : 'DUAL COMPARE';
+            updateRigBadge();
           }
           if (opts.facing != null) {
             state.facing = opts.facing === -1 ? -1 : 1;

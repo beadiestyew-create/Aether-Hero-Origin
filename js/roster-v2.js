@@ -315,7 +315,7 @@
       outfitTop: 'armor',
       outfitBottom: 'greaves',
       hairStyle: 'slick',
-      hairColor: '#171c2a',
+      hairColor: '#DCE4EE',
       shoeStyle: 'armor',
       shoeColor: '#171c2a',
       headStyle: 'earpiece',

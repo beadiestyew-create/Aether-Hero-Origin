@@ -8,6 +8,7 @@
  *   2. salto_flip terangkat dari lantai (lift vertikal + fase udara)
  *   3. inReach tidak memukul ke atas (senjata menghadap lurus ke langit)
  *   4. beamStruggle menolak dua beam searah (tetap aktif untuk beam berlawanan)
+ *   5. klip EngineV2 (termasuk kick_front) terdaftar di pose-studio-v2.html
  */
 'use strict';
 
@@ -327,13 +328,44 @@ function testBeamStruggleRejectsSameDirection(AHO) {
   return { ok: true, detail: 'beam searah ditolak; beam berlawanan tetap memicu beamStruggle' };
 }
 
+function testEngineClipsInPoseStudio(AHO) {
+  const engineSrc = fs.readFileSync(path.join(REPO_ROOT, 'js/engine-v2.js'), 'utf8');
+  const studioSrc = fs.readFileSync(path.join(REPO_ROOT, 'pose-studio-v2.html'), 'utf8');
+  const known = new Set(AHO.AnimV2.listClips().map((c) => c.id));
+  const used = new Set(['kick_front']);
+  const literal = /'([a-z][a-z0-9_]+)'/g;
+  let m;
+  while ((m = literal.exec(engineSrc))) {
+    if (known.has(m[1])) used.add(m[1]);
+  }
+
+  const start = studioSrc.indexOf('const CLIP_CATEGORIES = {');
+  const end = start === -1 ? -1 : studioSrc.indexOf('};', start);
+  const listed = new Set();
+  if (start !== -1 && end !== -1) {
+    const catSrc = studioSrc.slice(start, end);
+    const idRe = /\{\s*id:\s*'([a-z0-9_]+)'/g;
+    while ((m = idRe.exec(catSrc))) listed.add(m[1]);
+  }
+  if (listed.size === 0) {
+    return { ok: false, detail: 'CLIP_CATEGORIES tidak ditemukan di pose-studio-v2.html' };
+  }
+  const missing = [];
+  used.forEach((id) => { if (!listed.has(id)) missing.push(id); });
+  if (missing.length > 0) {
+    return { ok: false, detail: `klip EngineV2 belum ada di Pose Studio: ${missing.join(', ')}` };
+  }
+  return { ok: true, detail: `${used.size} klip EngineV2 terdaftar di Pose Studio (termasuk kick_front)` };
+}
+
 function main() {
   const AHO = loadHeadlessAHO();
   const tests = [
     ['20 duel AI (0 NaN)', () => test20AiDuels(AHO)],
     ['salto_flip terangkat', () => testSaltoFlipLift(AHO)],
     ['inReach tak memukul ke atas', () => testInReachNoUpwardHit(AHO)],
-    ['beamStruggle tolak beam searah', () => testBeamStruggleRejectsSameDirection(AHO)]
+    ['beamStruggle tolak beam searah', () => testBeamStruggleRejectsSameDirection(AHO)],
+    ['klip EngineV2 ada di Pose Studio', () => testEngineClipsInPoseStudio(AHO)]
   ];
 
   let failed = 0;

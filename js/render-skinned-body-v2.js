@@ -3534,6 +3534,32 @@ function mapOutfit(presetOrCfg) {
  }
  return presetOrCfg;
 }
+/* Scratch statis bindOpt: diisi ulang tiap panggilan render (0 alokasi baru). */
+const BIND_OPT_SCRATCH = {
+ sex: 'male',
+ facing: 1,
+ scale: 1,
+ screenScale: 1,
+ palette: 'kulit',
+ groundY: undefined,
+ spinYaw: 0,
+ flipRoll: 0,
+ shadow: false,
+ shadowEyes: false,
+ smear: false,
+ expression: 'auto',
+ phase: 0,
+ time: 0,
+ deltaTime: 0,
+ velocityX: 0,
+ clipId: 0,
+ weaponAngle: undefined,
+ flight: undefined,
+ bodyState: undefined,
+ resetSpring: false,
+ debugSkeleton: false,
+ debugTorso: false
+};
 function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
  if (!ctx || !skel || !A.bindEngine) return false;
  const p = skel.pelvis, w = skel.waist, ch = skel.chest, n = skel.neck, h = skel.head;
@@ -3606,31 +3632,30 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
    if (Math.hypot(wdx, wdy) > 1) weaponAngle = Math.atan2(wdx, -wdy);
   }
  }
- const bindOpt = {
-  sex: sex,
-  facing: facing,
-  scale: scale,
-  screenScale: o.screenScale > 0 ? o.screenScale : scale,
-  palette: o.palette || 'kulit',
-  groundY: Number.isFinite(o.groundY) ? o.groundY / scale : undefined,
-  spinYaw: o.spinYaw ? o.spinYaw : spinYawFor(o.clipId, o.phase || 0),
-  flipRoll: flipRollFor(o.clipId, o.phase || 0),
-  shadow: !!(o.shadowMode !== undefined ? o.shadowMode : o.shadow),
-  shadowEyes: !!o.shadowEyes,
-  smear: o.smearVfx !== undefined ? !!o.smearVfx : (o.smear !== undefined ? !!o.smear : false),
-  expression: o.expression || 'auto',
-  phase: Number.isFinite(o.phase) ? o.phase : 0,
-  time: Number.isFinite(o.time) ? o.time : 0,
-  deltaTime: Number.isFinite(o.deltaTime) ? o.deltaTime : 0,
-  velocityX: Number.isFinite(o.velocityX) ? o.velocityX : 0,
-  clipId: resolveClipId(o.clipId),
-  weaponAngle: weaponAngle,
-  flight: o.flight,
-  bodyState: o.bodyState,
-  resetSpring: !!o.resetSpring,
-  debugSkeleton: !!o.debugSkeleton,
-  debugTorso: !!o.debugTorso
- };
+ const bindOpt = BIND_OPT_SCRATCH;
+ bindOpt.sex = sex;
+ bindOpt.facing = facing;
+ bindOpt.scale = scale;
+ bindOpt.screenScale = o.screenScale > 0 ? o.screenScale : scale;
+ bindOpt.palette = o.palette || 'kulit';
+ bindOpt.groundY = Number.isFinite(o.groundY) ? o.groundY / scale : undefined;
+ bindOpt.spinYaw = o.spinYaw ? o.spinYaw : spinYawFor(o.clipId, o.phase || 0);
+ bindOpt.flipRoll = flipRollFor(o.clipId, o.phase || 0);
+ bindOpt.shadow = !!(o.shadowMode !== undefined ? o.shadowMode : o.shadow);
+ bindOpt.shadowEyes = !!o.shadowEyes;
+ bindOpt.smear = o.smearVfx !== undefined ? !!o.smearVfx : (o.smear !== undefined ? !!o.smear : false);
+ bindOpt.expression = o.expression || 'auto';
+ bindOpt.phase = Number.isFinite(o.phase) ? o.phase : 0;
+ bindOpt.time = Number.isFinite(o.time) ? o.time : 0;
+ bindOpt.deltaTime = Number.isFinite(o.deltaTime) ? o.deltaTime : 0;
+ bindOpt.velocityX = Number.isFinite(o.velocityX) ? o.velocityX : 0;
+ bindOpt.clipId = resolveClipId(o.clipId);
+ bindOpt.weaponAngle = weaponAngle;
+ bindOpt.flight = o.flight;
+ bindOpt.bodyState = o.bodyState;
+ bindOpt.resetSpring = !!o.resetSpring;
+ bindOpt.debugSkeleton = !!o.debugSkeleton;
+ bindOpt.debugTorso = !!o.debugTorso;
  const res = A.bindEngine(ctx, JOINTS_OUT, cfg, bindOpt);
  if (o.bodyState && o.bodyState.length >= 13) o.bodyState.hoverY = Number.isFinite(o.hoverY) ? o.hoverY : o.bodyState[12] * scale;
  return res;
