@@ -119,7 +119,7 @@
         <button type="button" class="ctrl-btn" data-shadow="on"><span>On</span></button>
       </div>
 
-      <div class="key-hint" id="keyHint">P1: A/D · W · S · J atk · K dash · L guard · U sig · I ult · Z jab · X kick · C spin · V salto · M sfx</div>
+      <div class="key-hint" id="keyHint">P1: A/D · W/S (fly 2D) · F fly · Q sjump · J atk · E shot/rock · K dash · L guard · U sig · I ult · Z/X/C/V · M sfx</div>
 
       <button type="button" class="ctrl-btn ctrl-toggle" id="btnCtrlToggle" aria-expanded="true" aria-controls="ctrlBar" title="Lipat / buka panel kontrol"><span>▾ Kontrol</span></button>
     </div>
@@ -158,6 +158,7 @@
   <script src="js/effects-v2.js"></script>
   <script src="js/sorcery-render-v2.js"></script>
   <script src="js/audio-v2.js"></script>
+  <script src="js/ai-v2.js"></script>
   <script src="js/engine-v2.js"></script>
   <script>
     (function () {
@@ -542,7 +543,7 @@
           const f = duel[side];
           const preset = skinned ? OutfitV2.presets[side === 'p2' ? ui.p2Preset : ui.p1Preset] : null;
           const cfg = preset && preset.flight ? preset.flight : null;
-          const flying = cfg ? Boolean(cfg.enabled) : f.mobility === 'flight';
+          const flying = Boolean((cfg && cfg.enabled) || f.mobility === 'flight');
           // Profil hover ikut dikirim agar f.hoverY di engine = tinggi yang digambar renderer.
           duel.setFlight(side, flying, cfg ? { height: cfg.height, bobAmp: cfg.bobAmp, bobSpeed: cfg.bobSpeed } : null);
           f.noDisarm = Boolean(preset && preset.weapon === 'none') || f.homeWeapon === 'none';
@@ -707,6 +708,12 @@
           case 'sorcBolt':
             EffectsV2.spawnBolt(fx, ev.x1, ev.y1, ev.x2, ev.y2, ev.color, ev.sec, ev);
             AudioV2.play('beam');
+            break;
+          case 'sorcGroundSlam':
+            if (EffectsV2.spawnGroundSlam) {
+              EffectsV2.spawnGroundSlam(fx, ev.x, ev.y, ev.scale || 1.2, ev.color || '#f5b841');
+            }
+            AudioV2.play('knockdown');
             break;
           case 'sorcCrater':
             EffectsV2.spawnCrater(fx, ev.x, ev.y, ev.r, { glowColor: ev.glowColor });
@@ -1114,7 +1121,7 @@
           drewSkinned = SkinnedV2.render(ctx, f.skel, outfitCfg, {
             facing: f.facing,
             groundY: EngineV2.FLOOR_Y,
-            flight: Boolean(rawPreset && rawPreset.flight && rawPreset.flight.enabled),
+            flight: Boolean(f.flying || f.flight || (rawPreset && rawPreset.flight && rawPreset.flight.enabled)),
             clipId: f.clipId,
             phase: tNorm,
             time: duel.time,
@@ -1174,13 +1181,30 @@
       function applyHumanInput() {
         if (ui.mode !== 'p1-ai' || !duel) return;
         let moveX = 0;
+        let moveY = 0;
         if (keys.KeyA || keys.ArrowLeft) moveX -= 1;
         if (keys.KeyD || keys.ArrowRight) moveX += 1;
+        const up = Boolean(keys.KeyW || keys.ArrowUp);
+        const down = Boolean(keys.KeyS || keys.ArrowDown);
+        const p1 = duel.p1;
+        const isFlyHero = Boolean(p1 && (p1.mobility === 'flight' || p1.flight));
+        if (p1 && p1.flying) {
+          if (up) moveY -= 1;
+          if (down) moveY += 1;
+        }
+        const wantFly = isFlyHero && keys.KeyF ? !p1.flying : null;
+        if (keys.KeyF) keys.KeyF = false;
+        const isPureLv1 = Boolean(p1 && AHO.SorceryV2 && AHO.SorceryV2.isPhysicalLv1 && AHO.SorceryV2.isPhysicalLv1(p1) && (p1.sorcery || 1) <= 1);
         duel.setInput('p1', {
           moveX,
-          jump: Boolean(keys.KeyW || keys.ArrowUp),
-          crouch: Boolean(keys.KeyS || keys.ArrowDown),
+          moveY,
+          jump: p1 && p1.flying ? false : up,
+          superJump: Boolean(keys.KeyQ),
+          crouch: p1 && p1.flying ? false : down,
+          wantFly,
           attack: Boolean(keys.KeyJ || keys.Space),
+          ranged: Boolean(keys.KeyE) && !isPureLv1,
+          throwRock: Boolean(keys.KeyE) && isPureLv1,
           dash: Boolean(keys.KeyK || keys.ShiftLeft),
           guard: Boolean(keys.KeyL),
           sig: Boolean(keys.KeyU),
