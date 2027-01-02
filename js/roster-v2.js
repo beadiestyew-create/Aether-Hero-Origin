@@ -1,9 +1,9 @@
 /**
  * js/roster-v2.js — Aether Hero: Origin (Tahap 4A)
  * Sistem Tier (T0-T5), Mastery (D-S), Sorcery (I-V), Weapon Level (1-3),
- * rumus statistik tempur V1, dan data 2 Hero Inti Base (Andre & Yaya Killer).
+ * rumus statistik tempur V1, dan data 6 Hero (2 Base + 4 preset visual).
  *
- * Tanpa Aryasena, karakter Marvel/DC, maupun varian (God of All / Tiaranoir).
+ * Tanpa karakter Marvel/DC maupun varian (God of All / Tiaranoir).
  * Global namespace: window.AHO.RosterV2.
  */
 (function (global) {
@@ -82,11 +82,13 @@
   })));
 
   /**
-   * 2 Hero Inti Orisinal wujud Base (Vertical Slice).
+   * 6 Hero: 2 Base (Andre, Yaya Killer) + 4 preset visual
+   * (Aryasena, Yukishiro Akane, Emperor, Genderuwo).
    */
   const HEROES = Object.freeze([
     Object.freeze({
       id: 'andre',
+      preset: 'andre',
       name: 'Andre',
       category: 'Custom',
       icon: 'crown',
@@ -133,6 +135,7 @@
     }),
     Object.freeze({
       id: 'yaya_killer',
+      preset: 'yaya',
       name: 'Yaya Killer',
       category: 'Custom',
       icon: 'flower',
@@ -176,12 +179,213 @@
         portrait: './assets/art/yaya_killer_portrait.webp',
         full: './assets/art/yaya_killer_full.webp'
       })
+    }),
+    Object.freeze({
+      id: 'aryasena',
+      preset: 'aryasena',
+      name: 'Aryasena',
+      category: 'Custom',
+      icon: 'snowflake',
+      tier: 3,
+      power: 88,
+      speed: 89,
+      energy: 82,
+      skill: 92,
+      mastery: 3,
+      sorcery: 4,
+      weapon: 'cyan_sword',
+      weaponLv: 3,
+      archetype: 'duelist',
+      mobility: 'grounded',
+      beamOrigin: 'weapon',
+      ultBeamOrigin: 'hands',
+      elements: Object.freeze(['telekinesis', 'light']),
+      traits: Object.freeze(['adapt', 'crit']),
+      attributes: Object.freeze(['cloak']),
+      visuals: Object.freeze(['frost_aura']),
+      skillNames: Object.freeze(['TEBASAN FROST', 'LANGIT MEMBEKU', 'MUSIM DINGIN ABADI']),
+      aura: '#4FD7FF',
+      color: '#12283c',
+      secondary: '#4FD7FF',
+      accent: '#F5F7FF',
+      skinColor: '#e8eef7',
+      eyeColor: '#4FD7FF',
+      bodyType: 'male',
+      bodyBuild: 'athletic',
+      faceStyle: 'stoic',
+      outfitTop: 'vest',
+      outfitBottom: 'greaves',
+      hairStyle: 'long',
+      hairColor: '#dbeafe',
+      shoeStyle: 'boot',
+      shoeColor: '#0e8aa7',
+      headStyle: 'plain',
+      scale: 1.04,
+      thick: 1.02,
+      art: Object.freeze({
+        portrait: null,
+        full: null,
+        initial: 'AR',
+        tint: '#4FD7FF'
+      })
+    }),
+    Object.freeze({
+      id: 'akane',
+      preset: 'akane',
+      name: 'Yukishiro Akane',
+      category: 'Custom',
+      icon: 'snowflake',
+      tier: 3,
+      power: 82,
+      speed: 91,
+      energy: 80,
+      skill: 90,
+      mastery: 3,
+      sorcery: 4,
+      weapon: 'crescent_staff',
+      weaponLv: 2,
+      archetype: 'assassin',
+      mobility: 'hybrid',
+      jumpPower: 1.24,
+      beamOrigin: 'weapon',
+      ultBeamOrigin: 'hands',
+      elements: Object.freeze(['energy', 'light']),
+      traits: Object.freeze(['crit', 'adapt', 'ui']),
+      attributes: Object.freeze(['ribbon']),
+      visuals: Object.freeze(['winter_petal']),
+      skillNames: Object.freeze(['KELOPAK MUSIM DINGIN', 'TARI SALJU', 'BULAN SABIT AKANE']),
+      aura: '#DF465F',
+      color: '#1E1722',
+      secondary: '#9E1228',
+      accent: '#F0D9D2',
+      skinColor: '#f4e3dc',
+      eyeColor: '#df465f',
+      bodyType: 'female',
+      bodyBuild: 'slim',
+      faceStyle: 'expressive',
+      outfitTop: 'dress',
+      outfitBottom: 'skirt',
+      hairStyle: 'long_ponytail',
+      hairColor: '#1e1722',
+      shoeStyle: 'boot',
+      shoeColor: '#9e1228',
+      headStyle: 'ears',
+      scale: 0.98,
+      thick: 0.94,
+      art: Object.freeze({
+        portrait: null,
+        full: null,
+        initial: 'AK',
+        tint: '#DF465F'
+      })
+    }),
+    Object.freeze({
+      id: 'emperor',
+      preset: 'emperor',
+      name: 'Emperor',
+      category: 'Custom',
+      icon: 'crown',
+      tier: 2,
+      power: 90,
+      speed: 84,
+      energy: 92,
+      skill: 90,
+      mastery: 4,
+      sorcery: 5,
+      weapon: 'none',
+      weaponLv: 1,
+      archetype: 'brawler',
+      mobility: 'grounded',
+      beamOrigin: 'hands',
+      ultBeamOrigin: 'hands',
+      elements: Object.freeze(['light', 'telekinesis', 'void']),
+      traits: Object.freeze(['armor', 'adapt', 'ui']),
+      attributes: Object.freeze(['armor']),
+      visuals: Object.freeze(['cyan_sovereign']),
+      skillNames: Object.freeze(['TITAH KAISAR', 'SABIT SIANIDIN', 'MAHKOTA BIRU']),
+      aura: '#58D8F8',
+      color: '#171C2A',
+      secondary: '#168BB9',
+      accent: '#58D8F8',
+      skinColor: '#e6e9f2',
+      eyeColor: '#58d8f8',
+      bodyType: 'male',
+      bodyBuild: 'athletic',
+      faceStyle: 'stoic',
+      outfitTop: 'armor',
+      outfitBottom: 'greaves',
+      hairStyle: 'slick',
+      hairColor: '#171c2a',
+      shoeStyle: 'armor',
+      shoeColor: '#171c2a',
+      headStyle: 'earpiece',
+      scale: 1.06,
+      thick: 1.06,
+      art: Object.freeze({
+        portrait: null,
+        full: null,
+        initial: 'EM',
+        tint: '#58D8F8'
+      })
+    }),
+    Object.freeze({
+      id: 'genderuwo',
+      preset: 'genderuwo',
+      name: 'Genderuwo',
+      category: 'Custom',
+      icon: 'claw',
+      tier: 3,
+      power: 95,
+      speed: 78,
+      energy: 70,
+      skill: 74,
+      mastery: 2,
+      sorcery: 2,
+      weapon: 'none',
+      weaponLv: 1,
+      archetype: 'brawler',
+      mobility: 'grounded',
+      beamOrigin: 'hands',
+      ultBeamOrigin: 'hands',
+      // Hitbox mengikuti skala visual rig beast (RIGS.beast.worldScale = 1.24).
+      hitScale: 1.24,
+      elements: Object.freeze(['void', 'energy']),
+      traits: Object.freeze(['berserk', 'armor', 'regen']),
+      attributes: Object.freeze(['fur']),
+      visuals: Object.freeze(['beast_aura']),
+      skillNames: Object.freeze(['CENGKERAMAN JAGAD', 'AUM GENDERUWO', 'MALAM MERAH']),
+      aura: '#F44336',
+      color: '#1E1524',
+      secondary: '#46384B',
+      accent: '#F44336',
+      skinColor: '#87685E',
+      eyeColor: '#f44336',
+      bodyType: 'male',
+      bodyBuild: 'heavy',
+      faceStyle: 'feral',
+      outfitTop: 'fur',
+      outfitBottom: 'none',
+      hairStyle: 'wild',
+      hairColor: '#1e1524',
+      shoeStyle: 'claw',
+      shoeColor: '#1e1524',
+      headStyle: 'plain',
+      scale: 1.04,
+      thick: 1.1,
+      art: Object.freeze({
+        portrait: null,
+        full: null,
+        initial: 'GD',
+        tint: '#F44336'
+      })
     })
   ]);
 
   const HERO_MAP = Object.create(null);
+  const PRESET_ALIASES = Object.freeze({ yaya: 'yaya_killer' });
   for (let i = 0; i < HEROES.length; i++) {
     HERO_MAP[HEROES[i].id] = HEROES[i];
+    if (HEROES[i].preset) HERO_MAP[HEROES[i].preset] = HEROES[i];
   }
 
   function clampNum(val, min, max, fallback) {
@@ -238,6 +442,34 @@
 
   function listHeroes() {
     return HEROES.slice();
+  }
+
+  function getHeroByPreset(preset) {
+    const key = String(preset || '');
+    if (!key) return null;
+    for (let i = 0; i < HEROES.length; i++) {
+      if (HEROES[i].preset === key) return HEROES[i];
+    }
+    return HERO_MAP[key] || null;
+  }
+
+  /**
+   * URL potret HUD: pakai .webp bila tersedia, kalau belum -> inisial + warna
+   * (SVG data-URI, tanpa broken image dan tanpa request jaringan).
+   */
+  function portraitUrl(hero) {
+    const h = (typeof hero === 'string') ? getHero(hero) : hero;
+    const art = (h && h.art) || {};
+    if (art.portrait) return art.portrait;
+    const initials = art.initial || String((h && h.name) || '?').trim().slice(0, 2).toUpperCase();
+    const tint = art.tint || (h && h.accent) || '#f5c442';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">' +
+      '<rect width="128" height="128" fill="#0d162c"/>' +
+      '<circle cx="64" cy="64" r="46" fill="' + tint + '" fill-opacity="0.18"/>' +
+      '<text x="64" y="81" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,Roboto,sans-serif"' +
+      ' font-size="46" font-weight="900" fill="' + tint + '">' + initials + '</text>' +
+      '</svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
   function formatNum(val) {
@@ -322,7 +554,10 @@
     WEAPON_LV_LABELS,
     WEAPON_LV_MUL,
     HEROES,
+    PRESET_ALIASES,
     getHero,
+    getHeroByPreset,
+    portraitUrl,
     listHeroes,
     normalizeTier,
     getTierInfo,

@@ -94,6 +94,13 @@
     return dmg;
   }
 
+  /* Tinggi hover badan pemilik (f.hoverY). getBeamOrigin murni skeleton,
+     jadi SorceryV2 yang menggeser asal proyektil/beam — satu sumber dengan
+     RigAdapter.getAnchor dan renderer. */
+  function hoverOf(fighter) {
+    return (fighter && Number.isFinite(fighter.hoverY)) ? fighter.hoverY : 0;
+  }
+
   function spawnSig(state, attacker, target, opts) {
     const o = opts || {};
     const Rig = AHO.RigAdapter;
@@ -109,6 +116,7 @@
 
     const origType = (attacker.hero && attacker.hero.beamOrigin) || 'weapon';
     const origin = Rig.getBeamOrigin(attacker, origType);
+    origin.y -= hoverOf(attacker);
     const tc = Rig.getAnchor(target, 'center');
     const predTime = clamp(Math.abs(tc.x - origin.x) / 760, 0.08, 0.42);
     const leadX = clamp(tc.x + (target.vx || 0) * predTime * 0.55, 60, ((Engine && Engine.WORLD_W) || 2200) - 60);
@@ -230,6 +238,7 @@
     const heroOrig = attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin);
     const origType = heroOrig === 'eyes' ? 'eyes' : 'weapon';
     const origin = Rig.getBeamOrigin(attacker, origType);
+    origin.y -= hoverOf(attacker);
     const tc = Rig.getAnchor(target, 'center');
     const dy = tc.y - origin.y;
     const dx = tc.x - origin.x;
@@ -429,7 +438,7 @@
         const heroOrig = attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin);
         const oPt = Rig.getBeamOrigin(attacker, heroOrig === 'eyes' ? 'eyes' : 'weapon');
         b.x = oPt.x;
-        b.y = oPt.y;
+        b.y = oPt.y - hoverOf(attacker);
       }
       const growSpeed = 2800;
       b.length = Math.min(b.maxLength, b.length + growSpeed * dt);

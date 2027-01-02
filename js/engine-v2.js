@@ -76,6 +76,26 @@
     return f.flight ? 'fly_dash' : 'dash_fwd';
   }
 
+  /* Kelas klip untuk blending hover penerbangan (cermin CLIP_ID_MAP SkinnedAdapterV2):
+     1 = melayang penuh (float_idle/fly_dash), -1 = dilepas (crouch/knockdown/salto). */
+  const HOVER_CLIP_FALLBACK = Object.freeze({
+    float_idle: 8, fly_dash: 9,
+    crouch_hold: 2, crouch_test: 2, getup_flip: 2,
+    knockdown: 5, hit_stagger: 5,
+    salto_flip: 7, jump_air: 7
+  });
+  const HOVER_BLEND_RATE = 15;
+  const HOVER_BLEND_RATE_FAST = 40;
+  const HOVER_BIND_TORSO = 174;
+
+  function hoverClipClass(clipId) {
+    const map = (AHO.SkinnedAdapterV2 && AHO.SkinnedAdapterV2.CLIP_ID_MAP) || HOVER_CLIP_FALLBACK;
+    const id = map[clipId] || 0;
+    if (id === 8 || id === 9) return 1;
+    if (id === 2 || id === 5 || id === 7) return -1;
+    return 0;
+  }
+
   const COMBO_RESET_TIME = 1.35;
   const COMBO_TAKEN_DECAY = 1.25;
   const CLASH_PUSH = 320;
@@ -175,7 +195,14 @@
       archetype: hero.archetype || 'brawler',
       mobility: hero.mobility || 'grounded',
       flight: hero.mobility === 'flight',
-      noDisarm: false,
+      // Hover eksplisit (px dunia) — satu sumber untuk RigAdapter, SorceryV2, renderer.
+      hoverY: 0,
+      hoverBlend: 0,
+      hoverInit: false,
+      hoverCfg: null,
+      // Skala hitbox visual (Genderuwo 1.24 mengikuti worldScale rig beast).
+      hitScale: safeNum(hero.hitScale, 1),
+      noDisarm: weapon === 'none',
       jabCd: 0,
       kickCd: 0,
       spin_slashCd: 0,
@@ -531,9 +558,24 @@
       return f ? this._startMove(f, name, getOverdrive(this.time)) : false;
     }
 
-    setFlight(side, enabled) {
+    setFlight(side, enabled, flightCfg) {
       const f = side === 'p1' ? this.p1 : this.p2;
-      if (f) f.flight = Boolean(enabled);
+      if (!f) return;
+      f.flight = Boolean(enabled);
+      // Profil hover (height/bobAmp/bobSpeed) dari preset skinned; null = tanpa hover.
+      if (flightCfg && (Number.isFinite(flightCfg.height) || Number.isFinite(flightCfg.bobAmp) || Number.isFinite(flightCfg.bobSpeed))) {
+        f.hoverCfg = {
+          height: safeNum(flightCfg.height, 34),
+          bobAmp: safeNum(flightCfg.bobAmp, 5),
+          bobSpeed: safeNum(flightCfg.bobSpeed, 3.4)
+        };
+        f.hoverInit = false;
+      } else {
+        f.hoverCfg = null;
+        f.hoverBlend = 0;
+        f.hoverInit = false;
+        f.hoverY = 0;
+      }
     }
 
     _startDash(f, dir, od) {
@@ -1158,6 +1200,42 @@
       return out;
     }
 
+    /**
+     * Hover penerbangan: rumus & blending sama dengan flightStep Astra v8
+     * (height + sin(t * bobSpeed) * bobAmp) * blend * skala bind, sehingga
+     * hitbox (RigAdapter), proyektil (SorceryV2), dan renderer membaca tinggi yang sama.
+     * Tanpa alokasi objek.
+     */
+    _updateHover(f, dt) {
+      if (!f) return;
+      const cfg = f.hoverCfg;
+      if (!cfg) {
+        f.hoverBlend = 0;
+        f.hoverY = 0;
+        return;
+      }
+      const cls = hoverClipClass(f.clipId);
+      if (!f.hoverInit) {
+        // Frame pertama bodyState renderer juga langsung snap ke target.
+        f.hoverInit = true;
+        f.hoverBlend = (cls === -1 || !f.flight) ? 0 : 1;
+      } else if (cls === 1) {
+        f.hoverBlend = 1;
+      } else {
+        const target = (cls === -1 || !f.flight) ? 0 : 1;
+        const rate = cls === -1 ? HOVER_BLEND_RATE_FAST : HOVER_BLEND_RATE;
+        let b = target + (f.hoverBlend - target) * Math.exp(-dt * rate);
+        if (Math.abs(target - b) < 0.002) b = target;
+        f.hoverBlend = b;
+      }
+      const sk = f.skel;
+      const bind = (AHO.SkinnedAdapterV2 && AHO.SkinnedAdapterV2.BIND_TORSO) || HOVER_BIND_TORSO;
+      const ratio = f.bodyType === 'female' ? 0.265 : 0.275;
+      const scale = (sk && sk.worldHeight > 1) ? (sk.worldHeight * ratio / bind) : safeNum(f.scale, 1);
+      const h = cfg.height + Math.sin(this.time * cfg.bobSpeed) * cfg.bobAmp;
+      f.hoverY = h * f.hoverBlend * scale;
+    }
+
     _updateFighter(f, opp, dt, od) {
       // Passive decay & timers
       f.hitFlash = Math.max(0, f.hitFlash - dt * 3.8);
@@ -1444,6 +1522,8 @@
         this._updateFighter(this.p2, this.p1, dt, od);
         this._resolvePushbox();
       }
+      this._updateHover(this.p1, dt);
+      this._updateHover(this.p2, dt);
       this._updateDroppedWeapons(dt);
 
       // Advance Skeleton V2 via RigAdapter (Single Source of Truth)
@@ -1475,6 +1555,7 @@
         maxEn: f.maxEn,
         x: Math.round(f.x * 10) / 10,
         y: Math.round(f.y * 10) / 10,
+        hoverY: Math.round((f.hoverY || 0) * 10) / 10,
         facing: f.facing,
         state: f.state,
         clipId: f.clipId,

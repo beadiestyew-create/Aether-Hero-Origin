@@ -118,6 +118,8 @@
       </div>
 
       <div class="key-hint" id="keyHint">P1: A/D · W · S · J atk · K dash · L guard · U sig · I ult · Z jab · X kick · C spin · V salto · M sfx</div>
+
+      <button type="button" class="ctrl-btn ctrl-toggle" id="btnCtrlToggle" aria-expanded="true" aria-controls="ctrlBar" title="Lipat / buka panel kontrol"><span>▾ Kontrol</span></button>
     </div>
 
     <!-- RESULT OVERLAY -->
@@ -174,6 +176,7 @@
       const SkinnedV2 = AHO.SkinnedAdapterV2;
       const OutfitV2 = AHO.OutfitV2;
       const PRESET_SEX = { andre: 'male', yaya: 'female', aryasena: 'male', akane: 'female', emperor: 'male', genderuwo: 'male' };
+      const PRESET_HERO = { andre: 'andre', yaya: 'yaya_killer', aryasena: 'aryasena', akane: 'akane', emperor: 'emperor', genderuwo: 'genderuwo' };
 
       const canvas = document.getElementById('arenaCanvas');
       const ctx = canvas.getContext('2d');
@@ -224,7 +227,6 @@
         p2Preset: 'yaya',
         shadowMode: false,
         showHitbox: false,
-        swapped: false,
         sfxOn: initialSfxOn,
         viewW: 1280,
         viewH: 720,
@@ -249,7 +251,9 @@
         andre: { core: '#F9C251', edge: '#A855F7' },
         yaya: { core: '#FFF5F8', edge: '#EC4899' },
         aryasena: { core: '#F5F7FF', edge: '#4FD7FF' },
-        akane: { core: '#F0D9D2', edge: '#DF465F' }
+        akane: { core: '#F0D9D2', edge: '#DF465F' },
+        emperor: { core: '#EAF6FF', edge: '#58D8F8' },
+        genderuwo: { core: '#FFE0DC', edge: '#F44336' }
       };
 
       function createTrailState() {
@@ -380,7 +384,8 @@
         for (let i = 0; i < dropped.length; i++) {
           const d = dropped[i];
           const presetKey = d.side === 'p2' ? ui.p2Preset : ui.p1Preset;
-          const wKey = PRESET_WEAPON[presetKey] || d.weapon || 'star_staff';
+          const wKey = (d.weapon && d.weapon !== 'none') ? d.weapon : (PRESET_WEAPON[presetKey] || 'none');
+          if (!wKey || wKey === 'none') continue;
           const owner = duel ? (d.side === 'p2' ? duel.p2 : duel.p1) : null;
           const isFem = PRESET_SEX[presetKey] === 'female';
           const wh = owner && owner.skel && owner.skel.worldHeight ? owner.skel.worldHeight : 165;
@@ -514,8 +519,11 @@
         for (const side of ['p1', 'p2']) {
           const f = duel[side];
           const preset = skinned ? OutfitV2.presets[side === 'p2' ? ui.p2Preset : ui.p1Preset] : null;
-          duel.setFlight(side, preset ? Boolean(preset.flight && preset.flight.enabled) : f.mobility === 'flight');
-          f.noDisarm = Boolean(preset && preset.weapon === 'none');
+          const cfg = preset && preset.flight ? preset.flight : null;
+          const flying = cfg ? Boolean(cfg.enabled) : f.mobility === 'flight';
+          // Profil hover ikut dikirim agar f.hoverY di engine = tinggi yang digambar renderer.
+          duel.setFlight(side, flying, cfg ? { height: cfg.height, bobAmp: cfg.bobAmp, bobSpeed: cfg.bobSpeed } : null);
+          f.noDisarm = Boolean(preset && preset.weapon === 'none') || f.homeWeapon === 'none';
         }
       }
 
@@ -537,6 +545,9 @@
       }
 
       function getHoverOffset(side) {
+        // Sumber utama: f.hoverY di engine (sama dengan RigAdapter & SorceryV2).
+        const f = duel && (side === 'p2' ? duel.p2 : duel.p1);
+        if (f && Number.isFinite(f.hoverY)) return f.hoverY;
         if (ui.renderer !== 'skinned' || !SkinnedV2) return 0;
         const v = side === 'p2' ? visuals.p2 : visuals.p1;
         const bs = v && v.bodyState;
@@ -573,7 +584,7 @@
             break;
           }
           case 'parry':
-            EffectsV2.spawnText(fx, ev.x, ev.y - 46, 'PARRY!', '#38bdf8', 20);
+            EffectsV2.spawnText(fx, ev.x, ev.y - 34, 'PARRY!', '#38bdf8', 20);
             EffectsV2.spawnRing(fx, ev.x, ev.y, '#38bdf8', 10, 82, 0.30, 2.4);
             EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#38bdf8', 14, 310, true);
             EffectsV2.addShake(fx, 7);
@@ -609,7 +620,7 @@
             AudioV2.play('knockdown');
             break;
           case 'clash':
-            EffectsV2.spawnText(fx, ev.x, ev.y - 48, 'CLASH!', '#ffe58f', 22);
+            EffectsV2.spawnText(fx, ev.x, ev.y - 30, 'CLASH!', '#ffe58f', 22);
             EffectsV2.spawnRing(fx, ev.x, ev.y, '#ffe58f', 12, 96, 0.32, 2.6);
             EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#ffe58f', 18, 360, true);
             EffectsV2.triggerImpactFrame(fx, 0.046, true);
@@ -618,32 +629,21 @@
             break;
           case 'cast': {
             const pal = SorceryV2.getElementPalette(ev.elem);
-            const hOff = getHoverOffset(ev.side);
-            const cy = ev.y - hOff;
-            if (hOff && duel && duel.sorceryState && duel.sorceryState.projectiles) {
-              const ps = duel.sorceryState.projectiles;
-              for (let i = ps.length - 1; i >= 0; i--) {
-                const pr = ps[i];
-                if (pr.owner === ev.side && pr.life === pr.maxLife && pr.pattern !== 'G1' && pr.pattern !== 'L1') {
-                  pr.y -= hOff;
-                }
-              }
-            }
-            EffectsV2.spawnRing(fx, ev.x, cy, pal.mid, 6, 46, 0.24, 2.0);
-            EffectsV2.spawnSparkBurst(fx, ev.x, cy, pal.mid, 8, 190, false);
+            // Origin sudah memuat f.hoverY (SorceryV2 + RigAdapter); tanpa offset tambahan.
+            EffectsV2.spawnRing(fx, ev.x, ev.y, pal.mid, 6, 46, 0.24, 2.0);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, pal.mid, 8, 190, false);
             AudioV2.play('cast');
             break;
           }
           case 'beam': {
             const pal = SorceryV2.getElementPalette(ev.elem);
-            const by = ev.y - getHoverOffset(ev.side);
-            EffectsV2.spawnRing(fx, ev.x, by, pal.core, 10, 78, 0.32, 2.6);
+            EffectsV2.spawnRing(fx, ev.x, ev.y, pal.core, 10, 78, 0.32, 2.6);
             EffectsV2.addShake(fx, 7);
             AudioV2.play('beam');
             break;
           }
           case 'beamStruggle':
-            EffectsV2.spawnText(fx, ev.x, ev.y - 60, 'BEAM STRUGGLE!', '#ffe58f', 22);
+            EffectsV2.spawnText(fx, ev.x, ev.y - 42, 'BEAM STRUGGLE!', '#ffe58f', 22);
             EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#ffe58f', 20, 380, true);
             EffectsV2.addShake(fx, 9);
             AudioV2.play('clash');
@@ -670,7 +670,7 @@
             EffectsV2.triggerImpactFrame(fx, ev.dur || 0.048, ev.dark !== false);
             break;
           case 'overdrive':
-            EffectsV2.spawnText(fx, cam.x, EngineV2.FLOOR_Y - 190, `OVERDRIVE ${ev.label}!`, ev.level === 4 ? '#fb7185' : '#f5c442', 24);
+            EffectsV2.spawnText(fx, cam.x, EngineV2.FLOOR_Y - 168, `OVERDRIVE ${ev.label}!`, ev.level === 4 ? '#fb7185' : '#f5c442', 24);
             AudioV2.play('overdrive');
             break;
           case 'ko':
@@ -683,9 +683,16 @@
         }
       }
 
+      // Potret HUD: .webp bila ada, kalau belum ada -> inisial + warna (tanpa broken image).
+      function portraitSrc(hero) {
+        if (Roster && typeof Roster.portraitUrl === 'function') return Roster.portraitUrl(hero);
+        const art = (hero && hero.art) || {};
+        return art.portrait || '';
+      }
+
       function initDuel() {
-        const p1Id = ui.swapped ? 'yaya_killer' : 'andre';
-        const p2Id = ui.swapped ? 'andre' : 'yaya_killer';
+        const p1Id = PRESET_HERO[ui.p1Preset] || 'andre';
+        const p2Id = PRESET_HERO[ui.p2Preset] || 'yaya_killer';
         EffectsV2.clear(fx);
         clearSpeedStreaks();
         duel = EngineV2.createDuel({
@@ -700,12 +707,14 @@
         visuals.p1 = createVisualState(duel.p1);
         visuals.p2 = createVisualState(duel.p2);
 
-        const h1 = Roster.getHero(p1Id);
-        const h2 = Roster.getHero(p2Id);
-        p1Portrait.src = h1.art.portrait;
-        p2Portrait.src = h2.art.portrait;
-        p1Name.textContent = h1.name;
-        p2Name.textContent = h2.name;
+        const h1 = Roster.getHero(p1Id) || Roster.getHero('andre');
+        const h2 = Roster.getHero(p2Id) || Roster.getHero('yaya_killer');
+        p1Portrait.src = portraitSrc(h1);
+        p2Portrait.src = portraitSrc(h2);
+        p1Portrait.alt = h1 ? h1.name : 'P1';
+        p2Portrait.alt = h2 ? h2.name : 'P2';
+        p1Name.textContent = h1 ? h1.name : 'ANDRE';
+        p2Name.textContent = h2 ? h2.name : 'YAYA KILLER';
         p1Tier.textContent = duel.p1.tierLabel;
         p2Tier.textContent = duel.p2.tierLabel;
         resultOverlay.classList.remove('show');
@@ -987,6 +996,7 @@
             smearVfx: false,
             expression: 'auto',
             bodyState: vis.bodyState,
+            hoverY: hoverY,
             resetSpring: Boolean(vis.resetSpring)
           });
           if (drewSkinned) {
@@ -1066,9 +1076,7 @@
           EffectsV2.drawProjectiles(ctx, duel.sorceryState.projectiles, duel.time, EngineV2.FLOOR_Y);
           const beams = duel.sorceryState.beams;
           if (beams && beams.length) {
-            for (let i = 0; i < beams.length; i++) beams[i].y -= getHoverOffset(beams[i].owner);
             EffectsV2.drawBeams(ctx, beams, duel.sorceryState.beamStruggle, duel.time);
-            for (let i = 0; i < beams.length; i++) beams[i].y += getHoverOffset(beams[i].owner);
           }
         }
         EffectsV2.drawWorldFx(ctx, fx);
@@ -1219,7 +1227,8 @@
         btn.addEventListener('click', () => {
           ui.p1Preset = btn.getAttribute('data-preset') || 'andre';
           syncPresetButtons('#p1PresetGroup', ui.p1Preset);
-          resetBodyState('p1');
+          // Skin, hero engine, senjata, stats, dan HUD harus sinkron -> mulai ulang duel.
+          initDuel();
         });
       });
 
@@ -1227,7 +1236,8 @@
         btn.addEventListener('click', () => {
           ui.p2Preset = btn.getAttribute('data-preset') || 'yaya';
           syncPresetButtons('#p2PresetGroup', ui.p2Preset);
-          resetBodyState('p2');
+          // Skin, hero engine, senjata, stats, dan HUD harus sinkron -> mulai ulang duel.
+          initDuel();
         });
       });
 
@@ -1249,7 +1259,6 @@
       btnSfx.addEventListener('click', toggleSfx);
 
       document.getElementById('btnSwap').addEventListener('click', () => {
-        ui.swapped = !ui.swapped;
         const tmp = ui.p1Preset;
         ui.p1Preset = ui.p2Preset;
         ui.p2Preset = tmp;
@@ -1316,11 +1325,42 @@
         }
       }
 
-      window.addEventListener('resize', resizeCanvas);
-      window.addEventListener('orientationchange', () => requestAnimationFrame(resizeCanvas));
+      window.addEventListener('resize', () => { resizeCanvas(); syncCtrlBarAuto(); });
+      window.addEventListener('orientationchange', () => requestAnimationFrame(() => { resizeCanvas(); syncCtrlBarAuto(); }));
       if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', resizeCanvas);
       }
+
+      // Panel kontrol bisa dilipat; otomatis ringkas di layar pendek (<= 460px)
+      // supaya tidak menutupi kaki petarung.
+      const CTRL_COMPACT_H = 460;
+      const ctrlBar = document.getElementById('ctrlBar');
+      const btnCtrlToggle = document.getElementById('btnCtrlToggle');
+      let ctrlCollapsed = false;
+      let ctrlAutoCompact = null;
+      function applyCtrlBar() {
+        if (ctrlBar) ctrlBar.classList.toggle('collapsed', ctrlCollapsed);
+        if (btnCtrlToggle) {
+          btnCtrlToggle.setAttribute('aria-expanded', ctrlCollapsed ? 'false' : 'true');
+          const lbl = btnCtrlToggle.querySelector('span');
+          if (lbl) lbl.textContent = ctrlCollapsed ? '▸ Kontrol' : '▾ Kontrol';
+        }
+      }
+      function syncCtrlBarAuto() {
+        const compact = window.innerHeight <= CTRL_COMPACT_H;
+        if (ctrlAutoCompact === compact) return;
+        ctrlAutoCompact = compact;
+        ctrlCollapsed = compact;
+        applyCtrlBar();
+      }
+      if (btnCtrlToggle) {
+        btnCtrlToggle.addEventListener('click', () => {
+          ctrlCollapsed = !ctrlCollapsed;
+          applyCtrlBar();
+        });
+      }
+      syncCtrlBarAuto();
+      applyCtrlBar();
 
       // Debug hook for Playwright verification
       window.__ARENA_V2__ = {
@@ -1340,13 +1380,12 @@
           if (o.p1Preset) {
             ui.p1Preset = o.p1Preset;
             syncPresetButtons('#p1PresetGroup', ui.p1Preset);
-            resetBodyState('p1');
           }
           if (o.p2Preset) {
             ui.p2Preset = o.p2Preset;
             syncPresetButtons('#p2PresetGroup', ui.p2Preset);
-            resetBodyState('p2');
           }
+          if (o.p1Preset || o.p2Preset) initDuel();
           if (o.shadowMode != null) {
             ui.shadowMode = Boolean(o.shadowMode);
             document.querySelectorAll('#shadowGroup .ctrl-btn').forEach((b) => {

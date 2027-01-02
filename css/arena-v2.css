@@ -306,6 +306,21 @@ html, body {
   flex-wrap: nowrap;
 }
 
+/* Panel kontrol terlipat (tombol "Kontrol" tetap terlihat). */
+.ctrl-bar.collapsed {
+  justify-content: flex-end;
+  padding: 4px 8px;
+}
+
+.ctrl-bar.collapsed .ctrl-group,
+.ctrl-bar.collapsed .key-hint {
+  display: none;
+}
+
+.ctrl-toggle {
+  flex: 0 0 auto;
+}
+
 .ctrl-btn[hidden],
 .btn-copy[hidden] {
   display: none !important;

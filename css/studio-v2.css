@@ -158,6 +158,10 @@ body {
   transform: skewX(var(--slant-inv));
 }
 
+.btn-copy[hidden] {
+  display: none !important;
+}
+
 .btn-copy:hover {
   background: var(--gold);
   color: var(--gold-ink);

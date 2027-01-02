@@ -3632,7 +3632,7 @@ function renderFromSkeletonV2(ctx, skel, outfitConfig, opt) {
   debugTorso: !!o.debugTorso
  };
  const res = A.bindEngine(ctx, JOINTS_OUT, cfg, bindOpt);
- if (o.bodyState && o.bodyState.length >= 13) o.bodyState.hoverY = o.bodyState[12] * scale;
+ if (o.bodyState && o.bodyState.length >= 13) o.bodyState.hoverY = Number.isFinite(o.hoverY) ? o.hoverY : o.bodyState[12] * scale;
  return res;
 }
 A.SkinnedAdapterV2 = {

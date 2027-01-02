@@ -477,25 +477,31 @@
   const RigAdapter = {
     getAnchor(f, name) {
       const sk = f && f.skel;
+      // Badan yang terbang (f.hoverY) digambar lebih tinggi; anchor ikut naik
+      // supaya hitbox melee, tumbukan sorcery, dan efek membaca tinggi yang sama.
+      const hov = (f && Number.isFinite(f.hoverY)) ? f.hoverY : 0;
       if (!sk) {
-        return { x: (f && f.x) || 0, y: (f && f.y) || 0 };
+        return { x: (f && f.x) || 0, y: ((f && f.y) || 0) - hov };
       }
-      if (name === 'hip') return { x: sk.pelvis.x, y: sk.pelvis.y };
-      if (name === 'weaponTip') return { x: sk.weaponTipF.x, y: sk.weaponTipF.y };
+      if (name === 'hip') return { x: sk.pelvis.x, y: sk.pelvis.y - hov };
+      if (name === 'weaponTip') return { x: sk.weaponTipF.x, y: sk.weaponTipF.y - hov };
       const pt = sk[name];
       if (pt && typeof pt.x === 'number' && typeof pt.y === 'number') {
-        return { x: pt.x, y: pt.y };
+        return { x: pt.x, y: pt.y - hov };
       }
-      return { x: sk.center.x, y: sk.center.y };
+      return { x: sk.center.x, y: sk.center.y - hov };
     },
 
     getBounds(f) {
       const bodyType = (f && f.bodyType) === 'female' ? 'female' : 'male';
       const prop = Skel.getProportions(bodyType);
       const scale = (f && f.scale != null) ? f.scale : prop.defaultScale;
-      const height = ((f && f.baseHeight) || Skel.BASE_HEIGHT) * scale;
+      // Skala hitbox visual (rig beast Genderuwo = 1.24); hero lain = 1.
+      const hitScale = (f && Number.isFinite(f.hitScale) && f.hitScale > 0) ? f.hitScale : 1;
+      const height = ((f && f.baseHeight) || Skel.BASE_HEIGHT) * scale * hitScale;
       const radius = Math.round(height * prop.bodyRadiusRatio);
-      const weap = (f && f.weapon) || '';
+      // 'none' berarti tanpa senjata (tidak dapat bonus jangkauan 0.16).
+      const weap = (f && f.weapon && f.weapon !== 'none') ? f.weapon : '';
       const weaponBonus =
         weap === 'star_staff' || weap === 'spear' ? 0.31 :
         weap === 'scythe' || weap === 'polearm' ? 0.28 :
