@@ -135,6 +135,10 @@
     return Number.isFinite(n) ? n : fallback;
   }
 
+  function hasAttr(f, id) {
+    return Boolean(f && id && Array.isArray(f.attributes) && f.attributes.indexOf(id) !== -1);
+  }
+
   function getOverdrive(timeSec) {
     const t = Math.max(0, safeNum(timeSec, 0));
     if (t >= 120) return OVERDRIVE_TABLE.od4;
@@ -280,7 +284,7 @@
       hp: stats.maxHp,
       baseAtk: stats.atk,
       maxEn: stats.maxEn,
-      en: Math.round(stats.maxEn * 0.45),
+      en: Math.round(stats.maxEn * 0.28),
       enRegen: stats.enRegen,
       totemChance: stats.traits.indexOf('totem') !== -1 ? 100 : 0,
       // World kinematics
@@ -312,8 +316,11 @@
       throwCd: 0,
       rangedCd: 0,
       basicCd: 0,
-      sigCd: 0,
-      ultCd: 0,
+      sigCd: 1.2,
+      ultCd: 6.0,
+      wingGustCd: 0,
+      orbitAngle: side === 'p1' ? 0 : Math.PI,
+      orbitHitCd: 0,
       hitstunTimer: 0,
       knockdownTimer: 0,
       getupTimer: 0,
@@ -421,6 +428,17 @@
       this.p1.spdRatio = this.p1.speedRating / Math.max(1, this.p2.speedRating);
       this.p2.spdRatio = this.p2.speedRating / Math.max(1, this.p1.speedRating);
 
+      this._h1 = h1;
+      this._h2 = h2;
+      this._s1 = s1;
+      this._s2 = s2;
+      this.headless = Boolean(o.headless);
+      this.roundsToWin = Math.max(1, Math.round(safeNum(o.roundsToWin, 2)));
+      this.roundNum = 1;
+      this.roundWins = { p1: 0, p2: 0 };
+      this.roundBreakTimer = 0;
+      this.totalTime = 0;
+
       this.time = 0;
       this.hitstop = 0;
       this.odLevel = 1;
@@ -504,6 +522,11 @@
       return getOverdrive(this.time);
     }
 
+    mashStruggle(side) {
+      if (!this.Sorcery || !this.sorceryState || typeof this.Sorcery.mashBeamStruggle !== 'function') return false;
+      return this.Sorcery.mashBeamStruggle(this.sorceryState, side === 'p2' ? 'p2' : 'p1');
+    }
+
     _other(f) {
       return f === this.p1 ? this.p2 : this.p1;
     }
@@ -521,7 +544,17 @@
     _baseMoveSpeed(f, od) {
       const spdScale = 0.85 + (f.speed / 100) * 0.42;
       const slowMul = (f && (f.slowTimer || 0) > 0) ? 0.56 : 1.0;
-      return 315 * spdScale * od.spd * slowMul;
+      const wingMul = hasAttr(f, 'wings') ? 1.12 : 1.0;
+      let crownMul = 1.0;
+      if (f) {
+        const opp = this._other(f);
+        if (opp && !opp.dead && hasAttr(opp, 'crown')) {
+          const fc = this.Rig.getAnchor(f, 'center');
+          const oc = this.Rig.getAnchor(opp, 'center');
+          if (Math.hypot(oc.x - fc.x, oc.y - fc.y) < 82 * (opp.scale || 1)) crownMul = 0.78;
+        }
+      }
+      return 315 * spdScale * od.spd * slowMul * wingMul * crownMul;
     }
 
     _runSpeed(f, od) {
@@ -530,6 +563,15 @@
 
     _jumpVel(f) {
       return 860 * (0.94 + (f.speed / 100) * 0.14) * f.jumpPower;
+    }
+
+    // Revisi #1: batas tertinggi terbang = puncak loncatan tertinggi karakter (normal vs super-jump).
+    _maxFlightAlt(f) {
+      const v = this._jumpVel(f || { speed: 80, jumpPower: 1 });
+      const hJump = (v * v) / (2 * GRAVITY_UP);
+      const jv = clamp(990 * Math.pow((f && f.jumpPower) || 1, 0.78), 960, 1440);
+      const hSuper = (jv * jv) / (2 * GRAVITY_UP);
+      return Math.max(hJump, hSuper);
     }
 
     _setClip(f, clipId) {
@@ -1083,11 +1125,9 @@
         target.tkHeld = false;
         target.guarding = false;
         this._setClip(target, 'knockdown');
-        if (!this.finished) {
-          this.finished = true;
-          this.finishReason = 'ko';
-          this.winner = attacker && attacker !== target ? attacker.side : (target.side === 'p1' ? 'p2' : 'p1');
-          this._emit('ko', { winner: this.winner, loser: target.side, reason: 'ko' });
+        if (!this.finished && this.roundBreakTimer <= 0) {
+          const winSide = attacker && attacker !== target ? attacker.side : (target.side === 'p1' ? 'p2' : 'p1');
+          this._endRound(winSide, 'ko');
         }
         return 'ko';
       }
@@ -1156,7 +1196,9 @@
             return { hit: false, reason: 'parry', dmg: 0 };
           }
         }
-        guardMul = o.guardMulOverride != null ? o.guardMulOverride : 0.48;
+        const hasShield = (target.weapon === 'shield' && !target.weaponThrown) || hasAttr(target, 'shield');
+        const isBeam = Boolean(o.isBeam || o.guardMulOverride === 0.58);
+        guardMul = hasShield ? (isBeam ? 0.34 : 0.28) : (o.guardMulOverride != null ? o.guardMulOverride : 0.48);
         target.stats.guards += 1;
         this.metrics.guards += 1;
       }
@@ -1239,9 +1281,10 @@
 
       const pushSign = attX <= target.x ? 1 : -1;
       const kbBase = o.kbBase || Math.round(feel.kb * (isCrit ? 1.18 : 1));
-      const kbMul = guardMul < 1 ? 0.45 : 1.0;
+      const capeMul = hasAttr(target, 'cape') ? 0.68 : 1.0;
+      const kbMul = (guardMul < 1 ? 0.45 : 1.0) * capeMul;
       const kbX = Number.isFinite(o.kbX) ? o.kbX * kbMul : (pushSign * kbBase * kbMul);
-      const kbY = Number.isFinite(o.kbY) ? (cleanHit ? o.kbY : 0) : ((isHeavy && cleanHit) ? -290 : 0);
+      const kbY = (Number.isFinite(o.kbY) ? (cleanHit ? o.kbY : 0) : ((isHeavy && cleanHit) ? -290 : 0)) * capeMul;
 
       if (cleanHit && o.breakFlight > 0) {
         target.flying = false;
@@ -1437,7 +1480,8 @@
           finished: this.finished,
           projectiles: this.sorceryState ? this.sorceryState.projectiles : [],
           sorceryZones: this.sorceryState ? this.sorceryState.zones : [],
-          droppedWeapons: this.droppedWeapons
+          droppedWeapons: this.droppedWeapons,
+          maxFlightAlt: this._maxFlightAlt(f)
         };
         return aiMod.decide(f, opp, world, dt, this.rng);
       }
@@ -1611,7 +1655,10 @@
       f.dodgeCd = Math.max(0, f.dodgeCd - dt);
       f.parryCd = Math.max(0, f.parryCd - dt);
       f.parryT = Math.max(0, f.parryT - dt);
-      f.dashCd = Math.max(0, f.dashCd - dt);
+      f.dashCd = Math.max(0, f.dashCd - dt * (hasAttr(f, 'wings') ? 1.25 : 1.0));
+      f.wingGustCd = Math.max(0, (f.wingGustCd || 0) - dt);
+      f.orbitHitCd = Math.max(0, (f.orbitHitCd || 0) - dt);
+      f.orbitAngle = (f.orbitAngle || 0) + dt * (4.8 + (f.speed || 70) * 0.02) * (f.side === 'p1' ? 1 : -1);
       f.jumpCd = Math.max(0, f.jumpCd - dt);
       f.superJumpCd = Math.max(0, (f.superJumpCd || 0) - dt);
       f.throwCd = Math.max(0, (f.throwCd || 0) - dt);
@@ -1648,9 +1695,11 @@
       if (!f.dead) {
         // Passive EN regen & Regen trait (terbang 2D memakan energi & tanpa regen pasif)
         if (f.flying) {
+          const maxAlt = this._maxFlightAlt(f);
           const alt = Math.max(0, FLOOR_Y - (f.y || FLOOR_Y));
-          const overAlt = Math.max(0, alt - 180);
-          const drainRate = 5.5 + Math.pow(overAlt / 140, 1.5) * 9.0;
+          const overAlt = Math.max(0, alt - maxAlt * 0.55);
+          const span = Math.max(40, maxAlt * 0.45);
+          const drainRate = 5.5 + Math.pow(overAlt / span, 1.5) * 9.5;
           f.en = Math.max(0, f.en - drainRate * dt);
           if (f.en <= 0.5) {
             f.flying = false;
@@ -1658,7 +1707,71 @@
             this._emit('lowEn', { side: f.side, x: f.x, y: f.y - 110 });
           }
         } else {
-          f.en = Math.min(f.maxEn, f.en + (f.enRegen * 0.42) * od.en * dt);
+          const techEn = hasAttr(f, 'tech_frame') ? 2.1 : 0;
+          const capeEnMul = hasAttr(f, 'cape') ? 1.15 : 1.0;
+          f.en = Math.min(f.maxEn, f.en + (f.enRegen * 0.42 * capeEnMul + techEn) * od.en * dt);
+        }
+
+        // Atribut aktif: Wings gust push (CD 3s)
+        if (hasAttr(f, 'wings') && f.wingGustCd <= 0 && !opp.dead) {
+          const fcA = this.Rig.getAnchor(f, 'center');
+          const ocA = this.Rig.getAnchor(opp, 'center');
+          if (Math.hypot(ocA.x - fcA.x, ocA.y - fcA.y) < 68) {
+            f.wingGustCd = 3.0;
+            const gDir = ocA.x >= fcA.x ? 1 : -1;
+            const gKb = hasAttr(opp, 'cape') ? 210 : 340;
+            opp.vx += gDir * gKb;
+            opp.vy -= 120;
+            this._emit('sorcRing', { x: fcA.x, y: fcA.y, r0: 20, r1: 88, color: f.aura, lw: 2.6, life: 0.25 });
+          }
+        }
+
+        // Atribut aktif: Crown hapus proyektil basic dari musuh bertier lebih rendah
+        if (hasAttr(f, 'crown') && !this.equalized && this.sorceryState && Array.isArray(this.sorceryState.projectiles)) {
+          const fcA = this.Rig.getAnchor(f, 'center');
+          const cr = 82 * (f.scale || 1);
+          const plist = this.sorceryState.projectiles;
+          for (let pi = plist.length - 1; pi >= 0; pi--) {
+            const p = plist[pi];
+            if (!p || p.owner === f.side || p.tier !== 'basic') continue;
+            const pTier = Number.isFinite(p.ownerTier) ? p.ownerTier : opp.tier;
+            if (pTier > f.tier && Math.hypot(p.x - fcA.x, p.y - fcA.y) <= cr + (p.radius || p.r || 10)) {
+              this._emit('sorcBurst', { x: p.x, y: p.y, color: '#ffe58f', sec: '#ffffff', count: 5, spdMin: 40, spdMax: 140, elem: 'light' });
+              plist.splice(pi, 1);
+            }
+          }
+        }
+
+        // Atribut aktif: Orbit Weapon (2 bilah orbit)
+        if (hasAttr(f, 'orbit_weapon') && !this.finished) {
+          const fcA = this.Rig.getAnchor(f, 'center');
+          const ocA = this.Rig.getAnchor(opp, 'center');
+          const obR = this.Rig.getBounds(opp).radius;
+          const rx = 52 * (f.scale || 1);
+          const ry = 26 * (f.scale || 1);
+          const plist = this.sorceryState && this.sorceryState.projectiles;
+          for (let oi = 0; oi < 2; oi++) {
+            const oa = (f.orbitAngle || 0) + oi * Math.PI;
+            const bx = fcA.x + Math.cos(oa) * rx;
+            const by = fcA.y + Math.sin(oa) * ry;
+            if (f.orbitHitCd <= 0 && !opp.dead && Math.hypot(ocA.x - bx, ocA.y - by) <= obR + 12) {
+              f.orbitHitCd = 0.58;
+              this.applyDamage(f, opp, (f.baseAtk || 400) * 0.40, {
+                tier: 'basic', elem: 'energy', isMelee: true,
+                kbX: (ocA.x >= fcA.x ? 1 : -1) * 140, kbY: -60
+              });
+            }
+            if (Array.isArray(plist)) {
+              for (let pi = plist.length - 1; pi >= 0; pi--) {
+                const p = plist[pi];
+                if (!p || p.owner === f.side || p.tier !== 'basic') continue;
+                if (Math.hypot(p.x - bx, p.y - by) <= (p.radius || p.r || 10) + 12) {
+                  this._emit('sorcBurst', { x: p.x, y: p.y, color: '#ffffff', sec: f.aura, count: 5, spdMin: 50, spdMax: 160, elem: 'energy' });
+                  plist.splice(pi, 1);
+                }
+              }
+            }
+          }
         }
         const heal = this.Traits.calcRegen(f, dt, od.heal);
         if (heal > 0) f.hp = Math.min(f.maxHp, f.hp + heal);
@@ -1946,7 +2059,7 @@
         if (f.vx > 0) f.vx = 0;
       }
 
-      const minY = f.flying ? (CEIL_Y + 95) : CEIL_Y;
+      const minY = f.flying ? Math.max(CEIL_Y + 95, FLOOR_Y - this._maxFlightAlt(f)) : CEIL_Y;
       if (f.y < minY) {
         f.y = minY;
         if (f.vy < 0) f.vy = 0;
@@ -1981,20 +2094,84 @@
       }
     }
 
-    _finishTimeout() {
-      if (this.finished) return;
+    _endRound(winSide, reason) {
+      if (this.finished || this.roundBreakTimer > 0) return;
+      const loserSide = winSide === 'p1' ? 'p2' : 'p1';
+      this.totalTime += this.time;
+      this.roundWins[winSide] = (this.roundWins[winSide] || 0) + 1;
+      const matchWon = this.roundWins[winSide] >= this.roundsToWin;
+      if (reason === 'ko') {
+        this._emit('ko', { winner: winSide, loser: loserSide, reason: 'ko', matchWon, roundNum: this.roundNum });
+      }
+      this._emit('roundEnd', {
+        roundNum: this.roundNum,
+        winner: winSide,
+        loser: loserSide,
+        reason,
+        roundWins: { p1: this.roundWins.p1, p2: this.roundWins.p2 },
+        roundsToWin: this.roundsToWin,
+        matchWon
+      });
+      if (!matchWon) {
+        this.roundBreakTimer = this.headless ? 0.01 : 1.75;
+        return;
+      }
       this.finished = true;
-      this.finishReason = 'timeout';
+      this.finishReason = reason;
+      this.winner = winSide;
+      if (reason === 'timeout') {
+        this._emit('timeout', { winner: winSide, reason: 'timeout' });
+      }
+    }
+
+    _startNextRound() {
+      const p1Ctrl = this.p1.control;
+      const p2Ctrl = this.p2.control;
+      const p1Stats = Object.assign({}, this.p1.stats);
+      const p2Stats = Object.assign({}, this.p2.stats);
+      const p1HoverCfg = this.p1.hoverCfg;
+      const p2HoverCfg = this.p2.hoverCfg;
+      const p1Flight = this.p1.flight;
+      const p2Flight = this.p2.flight;
+      const midX = WORLD_W * 0.5;
+      const startGap = 250;
+
+      this.p1 = makeFighter('p1', this._h1, this._s1, midX - startGap * 0.5, 1, p1Ctrl, this.Rig);
+      this.p2 = makeFighter('p2', this._h2, this._s2, midX + startGap * 0.5, -1, p2Ctrl, this.Rig);
+      this.p1.spdRatio = this.p1.speedRating / Math.max(1, this.p2.speedRating);
+      this.p2.spdRatio = this.p2.speedRating / Math.max(1, this.p1.speedRating);
+      this.p1.stats = p1Stats;
+      this.p2.stats = p2Stats;
+      if (p1HoverCfg) this.setFlight('p1', p1Flight, p1HoverCfg);
+      if (p2HoverCfg) this.setFlight('p2', p2Flight, p2HoverCfg);
+
+      this.time = 0;
+      this.hitstop = 0;
+      this.odLevel = 1;
+      this.droppedWeapons.length = 0;
+      if (this.Sorcery && this.sorceryState) {
+        this.Sorcery.clearState(this.sorceryState);
+      }
+      this._emit('roundStart', {
+        roundNum: this.roundNum,
+        roundWins: { p1: this.roundWins.p1, p2: this.roundWins.p2 },
+        roundsToWin: this.roundsToWin
+      });
+    }
+
+    _finishTimeout() {
+      if (this.finished || this.roundBreakTimer > 0) return;
       const p1Pct = this.p1.hp / Math.max(1, this.p1.maxHp);
       const p2Pct = this.p2.hp / Math.max(1, this.p2.maxHp);
+      let winSide;
       if (Math.abs(p1Pct - p2Pct) > 1e-4) {
-        this.winner = p1Pct > p2Pct ? 'p1' : 'p2';
+        winSide = p1Pct > p2Pct ? 'p1' : 'p2';
       } else if (Math.abs(this.p1.stats.dmg - this.p2.stats.dmg) > 1e-2) {
-        this.winner = this.p1.stats.dmg > this.p2.stats.dmg ? 'p1' : 'p2';
+        winSide = this.p1.stats.dmg > this.p2.stats.dmg ? 'p1' : 'p2';
       } else {
-        this.winner = this.rng() < 0.5 ? 'p1' : 'p2';
+        winSide = this.rng() < 0.5 ? 'p1' : 'p2';
       }
-      this._emit('timeout', { winner: this.winner, reason: 'timeout' });
+      this._endRound(winSide, 'timeout');
     }
 
     step(dtRaw) {
@@ -2003,6 +2180,16 @@
 
       if (this.hitstop > 0) {
         this.hitstop = Math.max(0, safeNum(this.hitstop, 0) - dt);
+        return;
+      }
+
+      if (this.roundBreakTimer > 0) {
+        this.roundBreakTimer -= dt;
+        if (this.roundBreakTimer <= 0) {
+          this.roundBreakTimer = 0;
+          this.roundNum += 1;
+          this._startNextRound();
+        }
         return;
       }
 
@@ -2082,6 +2269,11 @@
       });
       return {
         time: Math.round(this.time * 100) / 100,
+        totalTime: Math.round((this.totalTime + (this.finished ? 0 : this.time)) * 100) / 100,
+        roundNum: this.roundNum,
+        roundsToWin: this.roundsToWin,
+        roundWins: { p1: this.roundWins.p1, p2: this.roundWins.p2 },
+        roundBreakTimer: Math.round(this.roundBreakTimer * 100) / 100,
         overdrive: od,
         finished: this.finished,
         finishReason: this.finishReason,

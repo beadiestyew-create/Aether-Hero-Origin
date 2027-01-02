@@ -693,10 +693,13 @@
       }
 
       if (f.flying || out.wantFly) {
-        const zonerAlt = closeCombatZoner ? 190 : clamp(oppAlt + mem.desiredAlt * 0.85, 85, 225);
+        const flyCap = Math.max(90, ((world && world.maxFlightAlt) || 230) - 8);
+        const zonerAlt = closeCombatZoner
+          ? Math.min(flyCap, 190)
+          : clamp(oppAlt + mem.desiredAlt * 0.80, 75, flyCap);
         const meleeAlt = forceEngage
-          ? clamp(oppAlt + (heightDiff < -40 ? 60 : 12), 24, 210)
-          : clamp(oppAlt + mem.desiredAlt * 0.65, 55, 195);
+          ? clamp(oppAlt + (heightDiff < -40 ? 55 : 12), 24, flyCap)
+          : clamp(oppAlt + mem.desiredAlt * 0.62, 50, flyCap);
         const targetAlt = isZoner ? zonerAlt : meleeAlt;
         const targetY = floorY - targetAlt;
         out.moveY = clamp((targetY - f.y) / 100, -1, 1);

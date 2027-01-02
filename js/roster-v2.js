@@ -98,6 +98,15 @@
     Object.freeze({ id: 'webbing', name: 'Webbing', color: '#f8fafc', sec: '#cbd5e1', status: 'none' })
   ]);
 
+  const ATTRIBUTES = Object.freeze([
+    Object.freeze({ id: 'shield', name: 'Perisai', desc: 'Tahan lebih kuat (28%/34%) & pantul proyektil basic.' }),
+    Object.freeze({ id: 'wings', name: 'Sayap', desc: 'Gerak +12%, dash CD 1,25x, & hembusan dorong musuh dekat.' }),
+    Object.freeze({ id: 'orbit_weapon', name: 'Senjata Orbit', desc: 'Mengorbit tubuh, sabet dekat & hapus proyektil basic.' }),
+    Object.freeze({ id: 'cape', name: 'Jubah', desc: 'Kurangi knockback 32% & regen energi pasif +15%.' }),
+    Object.freeze({ id: 'tech_frame', name: 'Bingkai Tech', desc: 'Regen energi +2,1/dtk & sedikit homing proyektil.' }),
+    Object.freeze({ id: 'crown', name: 'Mahkota', desc: 'Perlambat musuh dekat (0,78x) & hapus proyektil basic tier bawah.' })
+  ]);
+
   function hasGadget(heroOrFighter, id) {
     if (!heroOrFighter || !id) return false;
     const g = heroOrFighter.gadgets || (heroOrFighter.hero && heroOrFighter.hero.gadgets);
@@ -273,7 +282,7 @@
       energy: 80,
       skill: 90,
       mastery: 3,
-      sorcery: 4,
+      sorcery: 5,
       weapon: 'crescent_staff',
       weaponLv: 2,
       archetype: 'assassin',
@@ -589,6 +598,7 @@
     SORCERY_DIFF_BASE,
     ELEMENTS,
     GADGETS,
+    ATTRIBUTES,
     getElement,
     hasGadget,
     WEAPON_LV,

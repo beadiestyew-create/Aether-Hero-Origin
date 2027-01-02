@@ -132,6 +132,14 @@
     };
   }
 
+  function mashBeamStruggle(state, side) {
+    const bs = state && state.beamStruggle;
+    if (!bs) return false;
+    if (side === 'p2') bs.p2Mash = (bs.p2Mash || 0) + 1;
+    else bs.p1Mash = (bs.p1Mash || 0) + 1;
+    return true;
+  }
+
   function clearState(state) {
     if (!state) return;
     state.projectiles.length = 0;
@@ -825,7 +833,7 @@
     emit(engine, 'sorcRing', { x: org.x, y: org.y, r0: 4, r1: 28, color: '#cbd5e1', lw: 2, life: 0.16 });
     state.seq += 1;
     const p = pushProj(state, {
-      id: state.seq + '_rock', owner: attacker.side, elem: 'wave', pattern: 'B1', weaponType: 'rock',
+      id: state.seq + '_rock', owner: attacker.side, ownerTier: attacker.tier, elem: 'wave', pattern: 'B1', weaponType: 'rock',
       pal: ELEMENT_PALETTES.wave, color: '#64748b', sec: '#cbd5e1',
       x: org.x, y: org.y, vx: Math.cos(aim) * spd, vy: Math.sin(aim) * spd, angle: aim, speed: spd,
       radius: 14 * s, r: 14 * s, power: 1.6, gravity: 560, life: 2.1, maxLife: 2.1,
@@ -849,12 +857,13 @@
     const col = isTech ? '#38bdf8' : pal.mid;
     const sec = isTech ? '#fef08a' : pal.sec;
     emit(engine, 'sorcRing', { x: org.x, y: org.y, r0: 4, r1: 24, color: col, sec, lw: 2, life: 0.14 });
+    const tfHom = (attacker.attributes && attacker.attributes.indexOf('tech_frame') !== -1) ? 1.5 : 0;
     const p = pushProj(state, {
-      id: state.seq + '_br', owner: attacker.side, elem, pattern: 'B1', pal,
+      id: state.seq + '_br', owner: attacker.side, ownerTier: attacker.tier, elem, pattern: 'B1', pal,
       color: col, sec, x: org.x, y: org.y,
       vx: Math.cos(aim) * spd, vy: Math.sin(aim) * spd, angle: aim, speed: spd,
       radius: isTech ? 10 : 11, r: isTech ? 10 : 11, power: 1.2,
-      homing: isTech ? 1.4 : 0, life: 1.85, maxLife: 1.85,
+      homing: (isTech ? 1.4 : 0) + tfHom, life: 1.85, maxLife: 1.85,
       dmg: (attacker.baseAtk || 400) * 0.64, hasHit: false, tier: 'basic'
     });
     return { elem, pal, origin: org, projectile: p };
@@ -1162,27 +1171,36 @@
       if (tethers[i].timer <= 0) tethers.splice(i, 1);
     }
 
-    // 1. Active Beam Struggle
+    // 1. Active Beam Struggle (with manual mash input ala AH1)
     if (state.beamStruggle) {
       const bs = state.beamStruggle;
       bs.elapsed += dt;
-      const u = clamp(bs.elapsed / bs.duration, 0, 1);
+      bs.sfxTick = (bs.sfxTick || 0) - dt;
+      if (bs.sfxTick <= 0) {
+        bs.sfxTick = 0.16;
+        emit(engine, 'struggle', { x: bs.cx, y: bs.cy });
+      }
       const powerRatio = bs.p1Power / Math.max(1, bs.p1Power + bs.p2Power);
-      const osc = Math.sin(bs.elapsed * 22) * 0.035;
-      bs.ratio = clamp(0.5 + (powerRatio - 0.5) * u * 1.9 + osc, 0.14, 0.86);
+      const mashBonus = ((bs.p1Mash || 0) - (bs.p2Mash || 0)) * 0.028;
+      bs.p1Mash = 0;
+      bs.p2Mash = 0;
+      const jitter = (rng() - 0.5) * 0.32;
+      const curPush = Number.isFinite(bs.push) ? bs.push : 0.5;
+      bs.push = clamp(curPush + ((powerRatio - 0.5) * 1.15 + jitter) * dt + mashBonus, 0.12, 0.88);
+      bs.ratio = bs.push;
       bs.cx = bs.p1Beam.x + (bs.p2Beam.x - bs.p1Beam.x) * bs.ratio;
       bs.cy = bs.p1Beam.y + (bs.p2Beam.y - bs.p1Beam.y) * bs.ratio;
       bs.p1Beam.length = Math.hypot(bs.cx - bs.p1Beam.x, bs.cy - bs.p1Beam.y);
       bs.p2Beam.length = Math.hypot(bs.cx - bs.p2Beam.x, bs.cy - bs.p2Beam.y);
-      if (bs.elapsed >= bs.duration) {
-        const winner = bs.p1Power >= bs.p2Power ? p1 : p2;
+      if (bs.elapsed >= bs.duration || bs.push <= 0.14 || bs.push >= 0.86) {
+        const winner = bs.push >= 0.5 ? p1 : p2;
         const loser = winner === p1 ? p2 : p1;
         const winBeam = winner === p1 ? bs.p1Beam : bs.p2Beam;
         if (engine) {
-          const bsRes = engine.applyDamage(winner, loser, winBeam.dmg * 1.18 * elemDmgMul(winBeam.elem), {
+          const bsRes = engine.applyDamage(winner, loser, winBeam.dmg * 1.25 * elemDmgMul(winBeam.elem), {
             tier: 'ult', isHeavy: true, isMelee: false, elem: winBeam.elem,
-            kbBase: elemKbBase(winBeam.elem, true), guardMulOverride: GUARD_BEAM_MUL,
-            unparryable: true, noDodge: true
+            isBeam: true, kbBase: elemKbBase(winBeam.elem, true), breakFlight: 1.5,
+            guardMulOverride: GUARD_BEAM_MUL, unparryable: true, noDodge: true
           });
           if (bsRes && bsRes.hit) applyElemHitEffect(winner, loser, winBeam.elem);
         }
@@ -1222,7 +1240,7 @@
           b1.hitDone = true; b2.hitDone = true;
           const cx = (b1.x + b2.x) * 0.5;
           const cy = (b1.y + b2.y) * 0.5;
-          state.beamStruggle = { duration: BEAM_STRUGGLE_DUR, elapsed: 0, cx, cy, p1Power, p2Power, p1Beam: b1, p2Beam: b2, ratio: 0.5 };
+          state.beamStruggle = { duration: BEAM_STRUGGLE_DUR, elapsed: 0, sfxTick: 0, push: 0.5, p1Mash: 0, p2Mash: 0, cx, cy, p1Power, p2Power, p1Beam: b1, p2Beam: b2, ratio: 0.5 };
           emit(engine, 'beamStruggle', { x: cx, y: cy, p1Elem: b1.elem, p2Elem: b2.elem });
           emit(engine, 'impactFrame', { dur: 0.052, dark: false });
           return;
@@ -1581,6 +1599,22 @@
           ? (Math.abs(tc.x - pr.x) <= rad + tr && tc.y >= floorY - pr.pillarH - tr)
           : (Math.hypot(tc.x - pr.x, tc.y - pr.y) <= rad + tr);
         if (hit) {
+          const hasShield = (target.weapon === 'shield' && !target.weaponThrown) ||
+            (Array.isArray(target.attributes) && target.attributes.indexOf('shield') !== -1);
+          const fromFront = (pr.x - tc.x) * (target.facing || 1) >= -12;
+          if (target.guarding && fromFront && hasShield && pr.tier === 'basic' && pr.pattern !== 'G1') {
+            const inc = Math.atan2(pr.y - tc.y, pr.x - tc.x);
+            const nSpd = Math.max(420, (pr.speed || Math.hypot(pr.vx, pr.vy) || 600) * 1.18);
+            pr.owner = target.side;
+            pr.ownerTier = target.tier;
+            pr.angle = inc;
+            pr.vx = Math.cos(inc) * nSpd;
+            pr.vy = Math.sin(inc) * nSpd;
+            pr.life = Math.max(pr.life, 1.6);
+            pr.hasHit = false;
+            emit(engine, 'reflect', { side: target.side, x: tc.x, y: tc.y - 42 });
+            continue;
+          }
           pr.hasHit = true;
           if (pr.pierce) pr.pierceCd = 0.28;
           const isHeavy = pr.tier === 'ult' || pr.pattern === 'L1' || Boolean(pr.bigBoom);
@@ -1675,6 +1709,7 @@
     getSpellName,
     createState,
     clearState,
+    mashBeamStruggle,
     cancelByOwner,
     pickElement,
     chooseSigPattern,
