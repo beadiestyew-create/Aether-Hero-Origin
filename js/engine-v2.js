@@ -48,7 +48,7 @@
 
   const BALANCE = Object.freeze({
     meleeBonus: 1.08,
-    sorceryBonus: 1.06,
+    // Selisih level sihir (1.06) sudah dihitung di SorceryV2.calcSorceryDamage.
     damageTaken: 0.94,
     cap: 0 // 0 = nonaktif sesuai V1 M2
   });
@@ -191,9 +191,8 @@
       else if (ev.type === 'smearOff' && offT == null) offT = ev.t;
     }
     if (onT == null || offT == null || offT <= onT) return null;
-    // Normalisasi ke [0,1] agar sebanding dengan tNorm (animPlayer.t normalized).
-    const dur = Number.isFinite(meta.duration) && meta.duration > 0 ? meta.duration : 1;
-    return { onT: onT / dur, offT: offT / dur };
+    // Waktu event klip (smearOn/smearOff) sudah normalized [0,1] — cocok langsung dengan tNorm.
+    return { onT: clamp(onT, 0, 1), offT: clamp(offT, 0, 1) };
   }
 
   function emptyInput() {
@@ -287,6 +286,7 @@
       getupTimer: 0,
       castLockTimer: 0,
       castKind: null,
+      pendingCast: null,
       comboStep: 0,
       comboResetTimer: 0,
       comboTaken: 0,
@@ -728,14 +728,47 @@
       }
     }
 
+    _castTiming(clipId, fallbackDur, fallbackAntic) {
+      const meta = this.Rig.getClipMeta(clipId);
+      const dur = meta && Number.isFinite(meta.duration) && meta.duration > 0 ? meta.duration : fallbackDur;
+      const antic = meta && meta.phases && Number.isFinite(meta.phases.anticipationEnd)
+        ? clamp(meta.phases.anticipationEnd, 0, 0.8)
+        : fallbackAntic;
+      return { dur, delay: dur * antic };
+    }
+
+    _releasePendingCast(f, opp) {
+      const pc = f && f.pendingCast;
+      if (!pc) return null;
+      f.pendingCast = null;
+      if (!this.Sorcery || !this.sorceryState || this.finished || f.dead || !opp || opp.dead) return null;
+      if (pc.kind === 'ult') {
+        const res = this.Sorcery.spawnUltBeam(this.sorceryState, f, opp, { elem: pc.elem });
+        if (!res) return null;
+        f.stats.beams += 1;
+        this.metrics.beams += 1;
+        this._emit('beam', { side: f.side, elem: res.elem, x: res.origin.x, y: res.origin.y });
+        return res;
+      }
+      const res = this.Sorcery.spawnSig(this.sorceryState, f, opp, { rng: this.rng, pattern: pc.pattern, elem: pc.elem });
+      if (!res) return null;
+      f.stats.casts += 1;
+      this.metrics.casts += 1;
+      this._emit('cast', { side: f.side, elem: res.elem, pattern: res.pattern, x: res.origin.x, y: res.origin.y });
+      return res;
+    }
+
     triggerSig(side, opts) {
       if (!this.Sorcery || !this.sorceryState || this.finished) return null;
       const f = side === 'p1' ? this.p1 : this.p2;
       const opp = this._other(f);
       const o = opts || {};
-      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun') return null;
+      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun' || f.state === 'getup' || f.state === 'cast') return null;
       if (!o.force && (f.sigCd > 0 || f.en < this.Sorcery.SIG_COST)) return null;
+      const chosenPattern = o.pattern || this.Sorcery.chooseSigPattern(f, this.rng);
+      if (!chosenPattern) return null;
       const od = getOverdrive(this.time);
+      const timing = this._castTiming('cast_sig', 0.42, 0.30);
       f.en = Math.max(0, f.en - (o.force ? Math.min(f.en, this.Sorcery.SIG_COST) : this.Sorcery.SIG_COST));
       f.sigCd = Math.max(0.95, this.Sorcery.SIG_CD / od.cd);
       f.guarding = false;
@@ -743,13 +776,11 @@
       f.vx *= 0.22;
       f.state = 'cast';
       f.castKind = 'sig';
-      f.castLockTimer = 0.28;
+      f.castLockTimer = timing.dur;
       f.facing = opp.x >= f.x ? 1 : -1;
-      const res = this.Sorcery.spawnSig(this.sorceryState, f, opp, { rng: this.rng, pattern: o.pattern, elem: o.elem });
-      f.stats.casts += 1;
-      this.metrics.casts += 1;
-      this._emit('cast', { side: f.side, elem: res.elem, pattern: res.pattern, x: res.origin.x, y: res.origin.y });
-      return res;
+      f.pendingCast = { kind: 'sig', timer: timing.delay, pattern: chosenPattern, elem: o.elem || null };
+      this._setClip(f, 'cast_sig');
+      return { queued: true, kind: 'sig', pattern: chosenPattern, elem: o.elem || null, delay: timing.delay };
     }
 
     triggerUlt(side, opts) {
@@ -757,9 +788,10 @@
       const f = side === 'p1' ? this.p1 : this.p2;
       const opp = this._other(f);
       const o = opts || {};
-      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun') return null;
+      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun' || f.state === 'getup' || f.state === 'cast') return null;
       if (!o.force && (f.ultCd > 0 || f.en < this.Sorcery.ULT_COST)) return null;
       const od = getOverdrive(this.time);
+      const timing = this._castTiming('cast_ult', 0.65, 0.36);
       f.en = Math.max(0, f.en - (o.force ? Math.min(f.en, this.Sorcery.ULT_COST) : this.Sorcery.ULT_COST));
       f.ultCd = Math.max(3.2, this.Sorcery.ULT_CD / od.cd);
       f.guarding = false;
@@ -767,13 +799,11 @@
       f.vx *= 0.14;
       f.state = 'cast';
       f.castKind = 'ult';
-      f.castLockTimer = 0.62;
+      f.castLockTimer = timing.dur;
       f.facing = opp.x >= f.x ? 1 : -1;
-      const res = this.Sorcery.spawnUltBeam(this.sorceryState, f, opp, { elem: o.elem });
-      f.stats.beams += 1;
-      this.metrics.beams += 1;
-      this._emit('beam', { side: f.side, elem: res.elem, x: res.origin.x, y: res.origin.y });
-      return res;
+      f.pendingCast = { kind: 'ult', timer: timing.delay, elem: o.elem || null };
+      this._setClip(f, 'cast_ult');
+      return { queued: true, kind: 'ult', elem: o.elem || null, delay: timing.delay };
     }
 
     _startKnockdown(f, kbX, kbY) {
@@ -789,6 +819,8 @@
       }
       f.state = 'knockdown';
       f.attack = null;
+      f.pendingCast = null;
+      f.castKind = null;
       f.guarding = false;
       f.tumble = true;
       f.knockdownTimer = 0.92;
@@ -850,6 +882,8 @@
         target.dead = true;
         target.state = 'ko';
         target.attack = null;
+        target.pendingCast = null;
+        target.castKind = null;
         target.guarding = false;
         this._setClip(target, 'knockdown');
         if (!this.finished) {
@@ -993,7 +1027,10 @@
           attacker.stats.lifesteal += ls;
         }
         attacker.stats.hits += 1;
-        attacker.en = Math.min(attacker.maxEn, attacker.en + EN_GAIN.hit);
+        // Hanya melee/basic yang memberi +9 EN; mencegah sihir multi-hit (B2/B3) balik modal.
+        if (isMelee || o.tier === 'basic' || !o.tier) {
+          attacker.en = Math.min(attacker.maxEn, attacker.en + EN_GAIN.hit);
+        }
         attacker.comboLanded += 1;
         attacker.comboLandedTimer = 1.65;
       }
@@ -1016,6 +1053,8 @@
           target.hitstunTimer = isCrit ? 0.36 : 0.28;
           target.state = 'hitstun';
           target.attack = null;
+          target.pendingCast = null;
+          target.castKind = null;
           this._setClip(target, 'hit_stagger');
           this.hitstop = Math.max(this.hitstop, hitStop);
           if (isCrit) {
@@ -1251,7 +1290,7 @@
             return out;
           }
         }
-        if (f.sigCd <= 0 && f.en >= this.Sorcery.SIG_COST && dist < 760) {
+        if ((f.sorcery || 1) >= 2 && f.sigCd <= 0 && f.en >= this.Sorcery.SIG_COST && dist < 760) {
           const sigRate = f.archetype === 'zoner' ? 0.96 : 0.74;
           if (this.rng() < dtProb(sigRate)) {
             out.sig = true;
@@ -1365,6 +1404,10 @@
       }
 
       const toOpp = opp.x >= f.x ? 1 : -1;
+      if (f.state !== 'cast' && f.pendingCast) {
+        f.pendingCast = null;
+        f.castKind = null;
+      }
 
       if (f.state === 'ko') {
         f.vx *= Math.pow(0.08, dt);
@@ -1406,12 +1449,20 @@
         }
       } else if (f.state === 'cast') {
         f.vx *= Math.pow(0.04, dt);
+        if (f.pendingCast) {
+          f.facing = toOpp;
+          f.pendingCast.timer -= dt;
+          if (f.pendingCast.timer <= 0) {
+            this._releasePendingCast(f, opp);
+          }
+        }
         f.castLockTimer = Math.max(0, (f.castLockTimer || 0) - dt);
         // Klip cast sesuai jenis rapal (Signature vs Ultimate Beam).
         this._setClip(f, f.castKind === 'ult' ? 'cast_ult' : 'cast_sig');
         if (f.castLockTimer <= 0) {
           f.state = 'neutral';
           f.castKind = null;
+          f.pendingCast = null;
         }
       } else if (f.state === 'dash') {
         f.dashTimer -= dt;

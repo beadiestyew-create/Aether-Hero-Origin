@@ -15,7 +15,7 @@
   const SETTINGS_KEY = PREFIX + 'settings';
   const HISTORY_KEY = PREFIX + 'history';
   const MAX_HISTORY = 30;
-  const VALID_HERO_IDS = Object.freeze(['andre', 'yaya_killer']);
+  const VALID_HERO_IDS = Object.freeze(['andre', 'yaya_killer', 'aryasena', 'akane', 'emperor', 'genderuwo']);
 
   function defaultSettings() {
     return {

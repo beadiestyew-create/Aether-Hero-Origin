@@ -325,6 +325,7 @@
     const fy = floorY != null ? floorY : 900;
     for (let i = 0; i < projectiles.length; i++) {
       const p = projectiles[i];
+      if (p.pattern !== 'G1' && p.delay && p.delay > 0) continue;
       const pal = p.pal || { core: '#fff', mid: '#f5c442', edge: '#6d28d9' };
       ctx.save();
       if (p.pattern === 'G1') {

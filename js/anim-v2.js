@@ -324,13 +324,18 @@
       if (carry > Math.PI) carry -= Math.PI * 2;
       player.rollCarry = carry;
       player.rollCarryTime = carry ? ROLL_RELEASE : 0;
-      // Tinggi pinggul (hip.y) ikut dilepas halus, bukan meloncat ke pose klip baru.
-      sampleClip(clip, resetTime !== false ? 0 : player.t, _clipProbe);
-      hipDstY = _clipProbe.hip.y;
-      const hipCarry = player.pose.hip.y - hipDstY;
-      player.hipYCarry = Math.abs(hipCarry) > 1e-4 ? hipCarry : 0;
-      player.hipYCarryTime = player.hipYCarry ? ROLL_RELEASE : 0;
-      hipCarried = player.hipYCarry !== 0;
+      // Tinggi pinggul (hip.y) ikut dilepas halus hanya saat memotong klip berputar (salto).
+      if (carry) {
+        sampleClip(clip, resetTime !== false ? 0 : player.t, _clipProbe);
+        hipDstY = _clipProbe.hip.y;
+        const hipCarry = player.pose.hip.y - hipDstY;
+        player.hipYCarry = Math.abs(hipCarry) > 1e-4 ? hipCarry : 0;
+        player.hipYCarryTime = player.hipYCarry ? ROLL_RELEASE : 0;
+        hipCarried = player.hipYCarry !== 0;
+      } else {
+        player.hipYCarry = 0;
+        player.hipYCarryTime = 0;
+      }
     }
     const explicitBlend = blendOpts && blendOpts.blend != null ? Boolean(blendOpts.blend) : null;
     const wantBlend =
@@ -570,7 +575,7 @@
         const ang = Math.atan2(sk.handF.y - sk.elbowF.y, sk.handF.x - sk.elbowF.x);
         return { x: mx, y: my, angle: ang };
       }
-      if (originType === 'weapon' && !(f && f.weaponThrown)) {
+      if (originType === 'weapon' && f && f.weapon && f.weapon !== 'none' && !f.weaponThrown) {
         const tip = (sk.weaponTip && Number.isFinite(sk.weaponTip.x)) ? sk.weaponTip : sk.weaponTipF;
         if (tip && Number.isFinite(tip.x) && Number.isFinite(tip.y)) {
           return { x: tip.x, y: tip.y, angle: sk.weaponAngleF };

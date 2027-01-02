@@ -3405,10 +3405,11 @@ const SH_BIND = {
 };
 const CLIP_ID_MAP = {
  idle_stance: 0, idle_breath: 0, getup_flip: 2, walk_fwd: 0, walk_back: 0, walk_loop: 0, run_fwd: 0, dash_fwd: 0, staff_idle: 0, scythe_idle: 0,
+ cast_sig: 0, cast_ult: 0,
  guard_hold: 1, parry_snap: 1,
  crouch_hold: 2, crouch_test: 2,
- kick_snap: 3, kick_front: 3, unarmed_1: 3, unarmed_2: 3, staff_1: 3, scythe_1: 3,
- overhead_swing: 4, unarmed_3: 4, staff_3: 4, scythe_3: 4,
+ kick_snap: 3, kick_front: 3,
+ overhead_swing: 4, unarmed_1: 4, unarmed_2: 4, unarmed_3: 4, staff_1: 4, staff_3: 4, scythe_1: 4, scythe_3: 4,
  knockdown: 5, hit_stagger: 5,
  spin_slash: 6, staff_2: 6, scythe_2: 6,
  salto_flip: 7, jump_air: 7,

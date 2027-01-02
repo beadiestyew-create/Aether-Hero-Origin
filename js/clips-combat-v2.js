@@ -1458,9 +1458,12 @@
       ],
       events: [
         { t: 0.2, type: 'sfx', data: { name: 'whoosh' } },
+        { t: 0.28, type: 'smearOn', data: { limb: 'legF' } },
         { t: 0.34, type: 'hitOn', data: { power: 'medium' } },
         { t: 0.56, type: 'hitOff', data: {} },
-        { t: 0.82, type: 'cancelOn', data: {} }
+        { t: 0.58, type: 'smearOff', data: { limb: 'legF' } },
+        { t: 0.82, type: 'cancelOn', data: {} },
+        { t: 0.85, type: 'step', data: { foot: 'F' } }
       ]
     },
 

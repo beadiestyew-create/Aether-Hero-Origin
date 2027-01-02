@@ -103,26 +103,34 @@
     return list[Math.abs(seq | 0) % list.length];
   }
 
+  const PATTERN_WEIGHTS = Object.freeze({
+    B1: 0.10, B2: 0.14, B3: 0.14, G1: 0.16, G2: 0.16, L1: 0.16, L2: 0.14
+  });
+  const FALLBACK_PATTERNS = Object.freeze([
+    Object.freeze([]),
+    Object.freeze([]),
+    Object.freeze(['B1']),
+    Object.freeze(['B1', 'B2', 'B3', 'G1']),
+    Object.freeze(['B1', 'B2', 'B3', 'G1', 'G2', 'L1']),
+    Object.freeze(['B1', 'B2', 'B3', 'G1', 'G2', 'L1', 'L2'])
+  ]);
+
   function chooseSigPattern(fighter, rng) {
     const lv = Math.max(1, Math.min(5, Number(fighter && fighter.sorcery) || 1));
+    const Roster = AHO.RosterV2;
+    const table = (Roster && Roster.SORCERY_PATTERNS) || FALLBACK_PATTERNS;
+    const pool = table[lv];
+    if (!Array.isArray(pool) || pool.length === 0) return null;
+    if (pool.length === 1) return pool[0];
     const r = typeof rng === 'function' ? rng() : Math.random();
-    if (lv >= 5) {
-      if (r < 0.20) return 'L1';
-      if (r < 0.38) return 'L2';
-      if (r < 0.56) return 'G1';
-      if (r < 0.72) return 'G2';
-      if (r < 0.86) return 'B3';
-      if (r < 0.94) return 'B2';
-      return 'B1';
+    let total = 0;
+    for (let i = 0; i < pool.length; i++) total += PATTERN_WEIGHTS[pool[i]] || 0.1;
+    let acc = r * total;
+    for (let i = 0; i < pool.length; i++) {
+      acc -= PATTERN_WEIGHTS[pool[i]] || 0.1;
+      if (acc <= 0) return pool[i];
     }
-    if (lv >= 3) {
-      if (r < 0.22) return 'G1';
-      if (r < 0.44) return 'G2';
-      if (r < 0.64) return 'B3';
-      if (r < 0.80) return 'B2';
-      return 'B1';
-    }
-    return 'B1';
+    return pool[pool.length - 1];
   }
 
   function calcSorceryDamage(attacker, target, baseMult, Roster) {
@@ -154,10 +162,11 @@
     const floorY = (Engine && Engine.FLOOR_Y) || 900;
     const rng = typeof o.rng === 'function' ? o.rng : Math.random;
 
+    const pattern = o.pattern || chooseSigPattern(attacker, rng);
+    if (!pattern) return null;
     state.seq += 1;
     const elem = o.elem || pickElement(attacker, state.seq);
     const pal = getElementPalette(elem);
-    const pattern = o.pattern || chooseSigPattern(attacker, rng);
 
     const origType = (attacker.hero && attacker.hero.beamOrigin) || 'weapon';
     const origin = Rig.getBeamOrigin(attacker, origType);
@@ -351,6 +360,15 @@
     return { elem, pal, pattern, origin, projectiles: spawned };
   }
 
+  function resolveUltOriginType(attacker) {
+    const heroOrig = attacker && attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin);
+    if (heroOrig === 'eyes' || heroOrig === 'hands' || heroOrig === 'hand') return heroOrig;
+    if (heroOrig === 'weapon' && attacker.weapon && attacker.weapon !== 'none' && !attacker.weaponThrown) {
+      return 'weapon';
+    }
+    return 'hands';
+  }
+
   function spawnUltBeam(state, attacker, target, opts) {
     const o = opts || {};
     const Rig = AHO.RigAdapter;
@@ -359,8 +377,7 @@
     state.seq += 1;
     const elem = o.elem || pickElement(attacker, state.seq);
     const pal = getElementPalette(elem);
-    const heroOrig = attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin);
-    const origType = heroOrig === 'eyes' ? 'eyes' : 'weapon';
+    const origType = resolveUltOriginType(attacker);
     const origin = Rig.getBeamOrigin(attacker, origType);
     origin.y -= hoverOf(attacker);
     const tc = Rig.getAnchor(target, 'center');
@@ -500,13 +517,13 @@
     // 3. Step projectiles
     for (let i = state.projectiles.length - 1; i >= 0; i--) {
       const pr = state.projectiles[i];
+      if (pr.delay && pr.delay > 0) {
+        pr.delay -= dt;
+        continue;
+      }
       pr.life -= dt;
       if (pr.life <= 0) {
         state.projectiles.splice(i, 1);
-        continue;
-      }
-      if (pr.delay && pr.delay > 0) {
-        pr.delay -= dt;
         continue;
       }
       if (pr.pattern === 'G1') {
@@ -564,8 +581,7 @@
       }
       const attacker = b.owner === 'p1' ? p1 : p2;
       if (attacker && !attacker.dead && attacker.state === 'cast') {
-        const heroOrig = attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin);
-        const oPt = Rig.getBeamOrigin(attacker, heroOrig === 'eyes' ? 'eyes' : 'weapon');
+        const oPt = Rig.getBeamOrigin(attacker, resolveUltOriginType(attacker));
         b.x = oPt.x;
         b.y = oPt.y - hoverOf(attacker);
       }
