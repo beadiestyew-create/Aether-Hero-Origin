@@ -64,8 +64,16 @@
   const MOVES = Object.freeze({
     jab: Object.freeze({ cost: 0, cd: 0.2, rate: 1.35, dmg: 0.6, step: 24, reach: 0.68, limb: 'handF' }),
     kick: Object.freeze({ cost: 0, cd: 0.9, rate: 1.1, dmg: 0.95, step: 60, reach: 0.74, limb: 'toeF', kb: 560 }),
-    spin_slash: Object.freeze({ cost: 12, cd: 3.2, rate: 1, dmg: 1.9, step: 190, reachMul: 1.28, heavy: true, allAround: true, hitstop: 0.11 }),
+    spin_slash: Object.freeze({ cost: 12, cd: 3.2, rate: 1, dmg: 1.9, step: 190, reachMul: 1.28, heavy: true, allAround: true, hitstop: 0.075 }),
     salto_flip: Object.freeze({ cost: 10, cd: 2.4, duration: 0.75, invulnFrom: 0.1, invulnTime: 0.42, hop: 330 })
+  });
+
+  /* Bobot pukulan (light/med/heavy): hitstop & pushback dasar. Nilai yang sama
+     dikirim ke VFX lewat event `hit` (weight) agar rasa layar konsisten. */
+  const HIT_FEEL = Object.freeze({
+    light: Object.freeze({ hitstop: 0.028, kb: 250 }),
+    med: Object.freeze({ hitstop: 0.048, kb: 380 }),
+    heavy: Object.freeze({ hitstop: 0.075, kb: 470 })
   });
 
   function idleClip(f) {
@@ -170,7 +178,9 @@
       else if (ev.type === 'smearOff' && offT == null) offT = ev.t;
     }
     if (onT == null || offT == null || offT <= onT) return null;
-    return { onT, offT };
+    // Normalisasi ke [0,1] agar sebanding dengan tNorm (animPlayer.t normalized).
+    const dur = Number.isFinite(meta.duration) && meta.duration > 0 ? meta.duration : 1;
+    return { onT: onT / dur, offT: offT / dur };
   }
 
   function emptyInput() {
@@ -262,6 +272,7 @@
       knockdownTimer: 0,
       getupTimer: 0,
       castLockTimer: 0,
+      castKind: null,
       comboStep: 0,
       comboResetTimer: 0,
       comboTaken: 0,
@@ -518,6 +529,7 @@
       } else {
         const meta = this.Rig.getClipMeta(name === 'jab' ? this._jabClip(f) : (name === 'kick' ? 'kick_front' : name));
         const dur = meta ? meta.duration : 0.48;
+        const smearWin = extractSmearWindow(meta);
         const last = f.clips.combo.length - 1;
         f.state = 'attack';
         f.comboResetTimer = COMBO_RESET_TIME;
@@ -533,8 +545,8 @@
           hitOn: extractEventTime(meta, 'hitOn', 0.25) * dur,
           hitOff: extractEventTime(meta, 'hitOff', 0.48) * dur,
           cancelOn: extractEventTime(meta, 'cancelOn', 0.62) * dur,
-          smearOn: null,
-          smearOff: null,
+          smearOn: smearWin ? smearWin.onT : null,
+          smearOff: smearWin ? smearWin.offT : null,
           hasHit: false,
           bufferedAttack: false,
           isHeavy: Boolean(mv.heavy)
@@ -683,6 +695,7 @@
       f.attack = null;
       f.vx *= 0.22;
       f.state = 'cast';
+      f.castKind = 'sig';
       f.castLockTimer = 0.28;
       f.facing = opp.x >= f.x ? 1 : -1;
       const res = this.Sorcery.spawnSig(this.sorceryState, f, opp, { rng: this.rng, pattern: o.pattern, elem: o.elem });
@@ -706,6 +719,7 @@
       f.attack = null;
       f.vx *= 0.14;
       f.state = 'cast';
+      f.castKind = 'ult';
       f.castLockTimer = 0.62;
       f.facing = opp.x >= f.x ? 1 : -1;
       const res = this.Sorcery.spawnUltBeam(this.sorceryState, f, opp, { elem: o.elem });
@@ -812,6 +826,10 @@
       const od = getOverdrive(this.time);
       const tc = this.Rig.getAnchor(target, 'center');
       const isHeavy = Boolean(o.isHeavy || o.tier === 'heavy');
+      const weight = o.weight === 'med' || o.weight === 'heavy' ? o.weight : (o.weight === 'light' ? 'light' : (isHeavy ? 'heavy' : 'light'));
+      const feel = HIT_FEEL[weight];
+      // Timer hitstop = bobot serangan (atau nilai move eksplisit), selalu angka aman.
+      const hitStop = Math.max(safeNum(o.hitstop, 0), feel.hitstop);
       const isMelee = o.isMelee !== false;
       const elem = o.elem || (attacker && attacker.weapon === 'scythe' ? 'slash' : 'energy');
 
@@ -937,7 +955,7 @@
       this.metrics.hits += 1;
 
       const pushSign = attX <= target.x ? 1 : -1;
-      const kbBase = o.kbBase || (isHeavy ? 440 : (isCrit ? 320 : 250));
+      const kbBase = o.kbBase || Math.round(feel.kb * (isCrit ? 1.18 : 1));
       const kbMul = guardMul < 1 ? 0.45 : 1.0;
       const kbX = pushSign * kbBase * kbMul;
       const kbY = (isHeavy && cleanHit) ? -290 : 0;
@@ -945,23 +963,21 @@
       if (cleanHit) {
         if (isHeavy) {
           this._startKnockdown(target, kbX, kbY);
-          this.hitstop = Math.max(this.hitstop, o.hitstop || (isCrit ? 0.084 : 0.072));
+          this.hitstop = Math.max(this.hitstop, hitStop);
         } else {
           target.vx = kbX;
           target.hitstunTimer = isCrit ? 0.36 : 0.28;
           target.state = 'hitstun';
           target.attack = null;
           this._setClip(target, 'hit_stagger');
+          this.hitstop = Math.max(this.hitstop, hitStop);
           if (isCrit) {
-            this.hitstop = Math.max(this.hitstop, 0.068);
             this._emit('impactFrame', { dur: 0.045, dark: true });
-          } else {
-            this.hitstop = Math.max(this.hitstop, 0.040);
           }
         }
       } else {
         target.vx = kbX;
-        this.hitstop = Math.max(this.hitstop, 0.034);
+        this.hitstop = Math.max(this.hitstop, hitStop * 0.6);
         this._emit('guard', { side: target.side, dmg: Math.round(dmg), x: tc.x, y: tc.y });
       }
 
@@ -981,6 +997,7 @@
         crit: isCrit,
         guarded: !cleanHit,
         heavy: isHeavy,
+        weight,
         x: tc.x,
         y: tc.y
       });
@@ -1067,9 +1084,11 @@
         atk.hasHit = true;
         const stepMult = mv ? mv.dmg : (atk.step === 2 ? 1.55 : (atk.step === 1 ? 1.20 : 1.0));
         const baseDmg = (att.baseAtk || 450) * stepMult;
+        const weight = (mv && mv.heavy) || atk.isHeavy ? 'heavy' : (mv === MOVES.kick ? 'med' : 'light');
         this.applyDamage(att, def, baseDmg, {
           tier: atk.isHeavy ? 'heavy' : 'basic',
           isHeavy: atk.isHeavy,
+          weight,
           isMelee: true,
           kbBase: mv ? mv.kb : 0,
           hitstop: mv ? mv.hitstop : 0,
@@ -1334,9 +1353,11 @@
       } else if (f.state === 'cast') {
         f.vx *= Math.pow(0.04, dt);
         f.castLockTimer = Math.max(0, (f.castLockTimer || 0) - dt);
-        this._setClip(f, idleClip(f));
+        // Klip cast sesuai jenis rapal (Signature vs Ultimate Beam).
+        this._setClip(f, f.castKind === 'ult' ? 'cast_ult' : 'cast_sig');
         if (f.castLockTimer <= 0) {
           f.state = 'neutral';
+          f.castKind = null;
         }
       } else if (f.state === 'dash') {
         f.dashTimer -= dt;
@@ -1499,7 +1520,7 @@
       if (dt <= 0) return;
 
       if (this.hitstop > 0) {
-        this.hitstop = Math.max(0, this.hitstop - dt);
+        this.hitstop = Math.max(0, safeNum(this.hitstop, 0) - dt);
         return;
       }
 

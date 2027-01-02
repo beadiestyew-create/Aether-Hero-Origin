@@ -24,9 +24,24 @@
     return v < lo ? lo : v > hi ? hi : v;
   }
 
+  /* Slot partikel dipakai ulang (pool) -> spawn debu/spark = 0 alokasi. */
+  function createParticleSlot() {
+    return {
+      kind: 'spark',
+      x: 0, y: 0, vx: 0, vy: 0,
+      len: 10, color: '#ffffff', size: 1.7,
+      life: 0, maxLife: 0.36,
+      inUse: false
+    };
+  }
+
   function createSystem() {
+    const pool = [];
+    for (let i = 0; i < MAX_PARTICLES; i++) pool.push(createParticleSlot());
     return {
       particles: [],
+      particlePool: pool,
+      particleCursor: 0,
       rings: [],
       afterimages: [],
       texts: [],
@@ -41,6 +56,9 @@
 
   function clear(fx) {
     if (!fx) return;
+    if (fx.particlePool) {
+      for (let i = 0; i < fx.particlePool.length; i++) fx.particlePool[i].inUse = false;
+    }
     fx.particles.length = 0;
     fx.rings.length = 0;
     fx.afterimages.length = 0;
@@ -63,9 +81,36 @@
     fx.impactDark = dark !== false;
   }
 
-  function pushParticle(fx, p) {
-    if (fx.particles.length >= MAX_PARTICLES) fx.particles.shift();
-    fx.particles.push(p);
+  function acquireParticle(fx) {
+    const pool = fx.particlePool;
+    if (!pool) {
+      const p = createParticleSlot();
+      if (fx.particles.length >= MAX_PARTICLES) fx.particles.shift();
+      p.inUse = true;
+      fx.particles.push(p);
+      return p;
+    }
+    if (fx.particles.length >= MAX_PARTICLES) {
+      // Daur ulang partikel tertua: objek yang sama dipakai lagi.
+      const old = fx.particles.shift();
+      old.inUse = true;
+      fx.particles.push(old);
+      return old;
+    }
+    for (let i = 0; i < pool.length; i++) {
+      const idx = (fx.particleCursor + i) % pool.length;
+      const p = pool[idx];
+      if (!p.inUse) {
+        fx.particleCursor = (idx + 1) % pool.length;
+        p.inUse = true;
+        fx.particles.push(p);
+        return p;
+      }
+    }
+    const old = fx.particles.shift();
+    old.inUse = true;
+    fx.particles.push(old);
+    return old;
   }
 
   function spawnRing(fx, x, y, color, r0, r1, life, lw) {
@@ -82,52 +127,55 @@
     });
   }
 
-  function spawnSparkBurst(fx, x, y, color, count, speed, isCrit) {
+  function spawnSparkBurst(fx, x, y, color, count, speed, isCrit, coreColor) {
     if (!fx) return;
     const n = Math.min(20, count || 10);
     const spdBase = speed || 260;
+    const core = coreColor || '#ffffff';
     for (let i = 0; i < n; i++) {
       const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.45;
       const spd = spdBase * (0.55 + Math.random() * 0.85);
-      pushParticle(fx, {
-        kind: 'spark',
-        x, y,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd,
-        len: (isCrit ? 15 : 10) * (0.6 + Math.random() * 0.7),
-        color: i % 3 === 0 ? '#ffffff' : (color || '#f5c442'),
-        size: isCrit ? 2.4 : 1.7,
-        life: 0.22 + Math.random() * 0.16,
-        maxLife: 0.36
-      });
+      const p = acquireParticle(fx);
+      p.kind = 'spark';
+      p.x = x;
+      p.y = y;
+      p.vx = Math.cos(ang) * spd;
+      p.vy = Math.sin(ang) * spd;
+      p.len = (isCrit ? 15 : 10) * (0.6 + Math.random() * 0.7);
+      p.color = i % 3 === 0 ? core : (color || '#f5c442');
+      p.size = isCrit ? 2.4 : 1.7;
+      p.life = 0.22 + Math.random() * 0.16;
+      p.maxLife = 0.36;
     }
     // 4-point star flash at impact core
-    pushParticle(fx, {
-      kind: 'star',
-      x, y,
-      vx: 0, vy: 0,
-      color: isCrit ? '#fff3b8' : '#ffffff',
-      size: isCrit ? 28 : 18,
-      life: 0.11,
-      maxLife: 0.11
-    });
+    const star = acquireParticle(fx);
+    star.kind = 'star';
+    star.x = x;
+    star.y = y;
+    star.vx = 0;
+    star.vy = 0;
+    star.len = 0;
+    star.color = isCrit ? '#fff3b8' : core;
+    star.size = isCrit ? 28 : 18;
+    star.life = 0.11;
+    star.maxLife = 0.11;
   }
 
   function spawnDust(fx, x, y, dirX, count) {
     if (!fx) return;
-    const n = Math.min(10, count || 6);
+    const n = Math.min(10, count || 5);
     for (let i = 0; i < n; i++) {
-      pushParticle(fx, {
-        kind: 'dust',
-        x: x + (Math.random() - 0.5) * 18,
-        y: y - 3 - Math.random() * 6,
-        vx: (dirX || 0) * (40 + Math.random() * 90) + (Math.random() - 0.5) * 60,
-        vy: -18 - Math.random() * 44,
-        size: 5 + Math.random() * 6,
-        color: '#cbd5e1',
-        life: 0.28 + Math.random() * 0.18,
-        maxLife: 0.46
-      });
+      const p = acquireParticle(fx);
+      p.kind = 'dust';
+      p.x = x + (Math.random() - 0.5) * 18;
+      p.y = y - 3 - Math.random() * 6;
+      p.vx = (dirX || 0) * (40 + Math.random() * 90) + (Math.random() - 0.5) * 60;
+      p.vy = -18 - Math.random() * 44;
+      p.len = 0;
+      p.size = 4 + Math.random() * 5; // partikel kecil (debu ringan)
+      p.color = '#cbd5e1';
+      p.life = 0.24 + Math.random() * 0.16;
+      p.maxLife = 0.40;
     }
   }
 
@@ -186,6 +234,7 @@
       const p = fx.particles[i];
       p.life -= dt;
       if (p.life <= 0) {
+        p.inUse = false;
         fx.particles.splice(i, 1);
         continue;
       }

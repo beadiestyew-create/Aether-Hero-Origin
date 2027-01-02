@@ -250,13 +250,30 @@
       const MOVE_KEYS = { KeyZ: 'jab', KeyX: 'kick', KeyC: 'spin_slash', KeyV: 'salto_flip' };
       const TRAIL_MAX = 7;
       const TRAIL_COLORS = {
-        andre: { core: '#F9C251', edge: '#A855F7' },
-        yaya: { core: '#FFF5F8', edge: '#EC4899' },
-        aryasena: { core: '#F5F7FF', edge: '#4FD7FF' },
-        akane: { core: '#F0D9D2', edge: '#DF465F' },
-        emperor: { core: '#EAF6FF', edge: '#58D8F8' },
-        genderuwo: { core: '#FFE0DC', edge: '#F44336' }
+        andre: { core: '#F9C251', edge: '#A855F7', mid: '#F5B841' },
+        yaya: { core: '#FFF5F8', edge: '#EC4899', mid: '#831843' },
+        aryasena: { core: '#F5F7FF', edge: '#4FD7FF', mid: '#12283C' },
+        akane: { core: '#F0D9D2', edge: '#DF465F', mid: '#9E1228' },
+        emperor: { core: '#EAF6FF', edge: '#58D8F8', mid: '#168BB9' },
+        genderuwo: { core: '#FFE0DC', edge: '#F44336', mid: '#46384B' }
       };
+
+      /* Bobot serangan -> feel layar: shake + jumlah/kecepatan spark. */
+      const HIT_FX = {
+        light: { shake: 3, sparks: 7, speed: 200, ring: 40 },
+        med: { shake: 6, sparks: 11, speed: 270, ring: 56 },
+        heavy: { shake: 10, sparks: 16, speed: 340, ring: 76 }
+      };
+
+      function hitWeightOf(ev) {
+        return ev.weight === 'heavy' || ev.weight === 'med' ? ev.weight : 'light';
+      }
+
+      /* Palet aksen hero aktif (core/edge/mid) untuk impact spark, ring & smear. */
+      function heroPaletteForSide(side) {
+        const key = side === 'p2' ? ui.p2Preset : ui.p1Preset;
+        return TRAIL_COLORS[key] || { core: '#ffffff', edge: '#38bdf8', mid: '#1e293b' };
+      }
 
       function createTrailState() {
         return {
@@ -542,7 +559,9 @@
           trail: createTrailState(),
           outfitScratch: {},
           bodyState: SkinnedV2 && SkinnedV2.createBodyState ? SkinnedV2.createBodyState() : null,
-          resetSpring: true
+          resetSpring: true,
+          wasGrounded: true,
+          prevState: null
         };
       }
 
@@ -554,6 +573,41 @@
         const v = side === 'p2' ? visuals.p2 : visuals.p1;
         const bs = v && v.bodyState;
         return (bs && Number.isFinite(bs.hoverY)) ? bs.hoverY : 0;
+      }
+
+      /* Debu tanah ringan 4-6 partikel (pool EffectsV2, 0 alokasi): lompat,
+         mendarat (!wasGrounded && grounded), dash di darat, dan salto_flip.
+         Dilewati bila karakter melayang (f.hoverY > 10). */
+      function spawnGroundDust(f, dirX, count) {
+        if (!f) return;
+        if (getHoverOffset(f.side) > 10) return;
+        const sk = f.skel;
+        let x = f.x;
+        if (sk && sk.ankleF && sk.ankleB && Number.isFinite(sk.ankleF.x) && Number.isFinite(sk.ankleB.x)) {
+          x = (sk.ankleF.x + sk.ankleB.x) * 0.5;
+        }
+        EffectsV2.spawnDust(fx, x, EngineV2.FLOOR_Y, dirX, count);
+      }
+
+      function updateGroundDust() {
+        if (!duel) return;
+        for (let i = 0; i < 2; i++) {
+          const f = i === 0 ? duel.p1 : duel.p2;
+          const v = i === 0 ? visuals.p1 : visuals.p2;
+          if (!f || !v) continue;
+          const was = v.wasGrounded !== false;
+          if (was && !f.grounded) {
+            // Lepas lantai (lompat / salto_flip): debu kecil di titik tolakan.
+            spawnGroundDust(f, f.vx >= 0 ? -1 : 1, 4);
+          } else if (!was && f.grounded) {
+            // Mendarat: debu menyebar.
+            spawnGroundDust(f, 0, 5);
+          } else if (f.grounded && f.state === 'dash' && v.prevState !== 'dash') {
+            spawnGroundDust(f, -(f.facing || 1), 5);
+          }
+          v.wasGrounded = f.grounded;
+          v.prevState = f.state;
+        }
       }
 
       function resetBodyState(slot) {
@@ -573,15 +627,17 @@
           case 'hit':
           case 'crit': {
             const isCrit = ev.type === 'crit';
-            const col = ev.guarded ? '#7dd3fc' : (isCrit ? '#ffe58f' : '#f5c442');
+            const weight = hitWeightOf(ev);
+            const feel = HIT_FX[weight];
+            const pal = heroPaletteForSide(ev.attacker);
+            const col = ev.guarded ? '#7dd3fc' : pal.edge;
             const label = ev.guarded ? `BLOCK ${ev.dmg}` : (isCrit ? `CRIT ${ev.dmg}` : String(ev.dmg));
-            EffectsV2.spawnText(fx, ev.x, ev.y - 38, label, isCrit ? '#ffe58f' : (ev.guarded ? '#7dd3fc' : '#ffffff'), isCrit ? 22 : (ev.guarded ? 14 : 16));
-            EffectsV2.spawnRing(fx, ev.x, ev.y, col, 6, isCrit ? 76 : 48, 0.28, isCrit ? 2.6 : 1.8);
-            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, col, isCrit ? 16 : 9, isCrit ? 340 : 230, isCrit);
-            if (isCrit) EffectsV2.addShake(fx, 9);
-            else if (ev.heavy) EffectsV2.addShake(fx, 6.5);
-            else if (ev.guarded) EffectsV2.addShake(fx, 1.8);
-            else EffectsV2.addShake(fx, 2.8);
+            EffectsV2.spawnText(fx, ev.x, ev.y - 38, label, isCrit ? pal.core : (ev.guarded ? '#7dd3fc' : '#ffffff'), isCrit ? 22 : (ev.guarded ? 14 : 16));
+            EffectsV2.spawnRing(fx, ev.x, ev.y, col, 6, isCrit ? 76 : feel.ring, 0.28, isCrit ? 2.6 : 1.8);
+            EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, col, isCrit ? 16 : feel.sparks, isCrit ? 340 : feel.speed, isCrit, pal.core);
+            if (ev.guarded) EffectsV2.addShake(fx, 1.8);
+            else if (isCrit) EffectsV2.addShake(fx, Math.max(feel.shake, 9));
+            else EffectsV2.addShake(fx, feel.shake);
             AudioV2.play(ev.guarded ? 'guard' : (isCrit ? 'crit' : 'hit'));
             break;
           }
@@ -589,7 +645,7 @@
             EffectsV2.spawnText(fx, ev.x, ev.y - 34, 'PARRY!', '#38bdf8', 20);
             EffectsV2.spawnRing(fx, ev.x, ev.y, '#38bdf8', 10, 82, 0.30, 2.4);
             EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#38bdf8', 14, 310, true);
-            EffectsV2.addShake(fx, 7);
+            EffectsV2.addShake(fx, 4);
             AudioV2.play('parry');
             break;
           case 'dodge':
@@ -610,11 +666,11 @@
             } else if (ev.snapshot) {
               EffectsV2.spawnAfterimage(fx, ev.snapshot, ev.color || '#38bdf8', { life: 0.30 });
             }
-            EffectsV2.spawnDust(fx, ev.x, EngineV2.FLOOR_Y, -(ev.dir || 1), 6);
+            // Debu dash ditangani updateGroundDust() (hanya saat menyentuh tanah).
             AudioV2.play('dash');
             break;
           case 'land':
-            EffectsV2.spawnDust(fx, ev.x, EngineV2.FLOOR_Y, 0, 7);
+            // Debu mendarat ditangani updateGroundDust() (wasGrounded -> grounded).
             break;
           case 'knockdown':
             EffectsV2.spawnDust(fx, ev.x, EngineV2.FLOOR_Y, 0, 10);
@@ -626,7 +682,7 @@
             EffectsV2.spawnRing(fx, ev.x, ev.y, '#ffe58f', 12, 96, 0.32, 2.6);
             EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#ffe58f', 18, 360, true);
             EffectsV2.triggerImpactFrame(fx, 0.046, true);
-            EffectsV2.addShake(fx, 8);
+            EffectsV2.addShake(fx, 6);
             AudioV2.play('clash');
             break;
           case 'cast': {
@@ -640,7 +696,7 @@
           case 'beam': {
             const pal = SorceryV2.getElementPalette(ev.elem);
             EffectsV2.spawnRing(fx, ev.x, ev.y, pal.core, 10, 78, 0.32, 2.6);
-            EffectsV2.addShake(fx, 7);
+            EffectsV2.addShake(fx, 8);
             AudioV2.play('beam');
             break;
           }
@@ -984,6 +1040,10 @@
 
           updateAndDrawWeaponTrail(ctx, f, vis, presetKey, isDisarmed, hoverY);
 
+          // Smear Astra aktif otomatis di jendela smearOn..smearOff serangan.
+          const atkSmear = f.state === 'attack' && f.attack && f.attack.smearOn != null;
+          const smearActive = Boolean(atkSmear && tNorm >= f.attack.smearOn && tNorm <= f.attack.smearOff);
+
           drewSkinned = SkinnedV2.render(ctx, f.skel, outfitCfg, {
             facing: f.facing,
             groundY: EngineV2.FLOOR_Y,
@@ -997,7 +1057,7 @@
             sex: sex,
             shadowMode: ui.shadowMode,
             shadowEyes: ui.shadowMode,
-            smearVfx: false,
+            smearVfx: smearActive,
             expression: 'auto',
             bodyState: vis.bodyState,
             hoverY: hoverY,
@@ -1012,11 +1072,14 @@
         if (!drewSkinned) {
           resetTrailState(vis.trail);
           if (clip && f.state === 'attack') {
+            const smPal = heroPaletteForSide(f.side);
             WeapV2.drawSmearForActor(ctx, vis.smear, f, clip, tNorm, {
               enabled: true,
               weaponId: f.weapon,
               theme: ui.theme,
-              paused: ui.paused
+              paused: ui.paused,
+              baseColor: smPal.edge,
+              coreColor: smPal.core
             });
           } else {
             WeapV2.clearSmearTrail(vis.smear);
@@ -1104,6 +1167,7 @@
             duel.step(subDt);
           }
           updateVisualSprings(scaledDt);
+          updateGroundDust();
           EffectsV2.step(fx, rawDt, false);
           stepSpeedStreaks(rawDt);
           updateCamera(rawDt);
@@ -1452,6 +1516,7 @@
           for (let i = 0; i < n; i++) {
             duel.step(stepDt);
             updateVisualSprings(stepDt);
+            updateGroundDust();
             EffectsV2.step(fx, stepDt, false);
             stepSpeedStreaks(stepDt);
             updateCamera(stepDt);

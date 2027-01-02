@@ -1462,6 +1462,206 @@
         { t: 0.56, type: 'hitOff', data: {} },
         { t: 0.82, type: 'cancelOn', data: {} }
       ]
+    },
+
+    /* 12. CAST SIG — dorong tangan depan untuk merapal Signature */
+    {
+      id: 'cast_sig',
+      label: 'Cast Sig',
+      duration: 0.42,
+      loop: false,
+      phases: { anticipationEnd: 0.3, activeEnd: 0.62 },
+      keys: [
+        {
+          t: 0.0,
+          ease: 'easeInOutSine',
+          hip: { x: 0.0, y: 0.068, rot: 0.10 },
+          angles: {
+            spineLower: 0.05, spineMid: 0.06, spineUpper: 0.03,
+            neck: -0.12, head: -0.09,
+            clavicleF: 0.12, shoulderF: 0.60, elbowF: 1.52,
+            clavicleB: 0.10, shoulderB: 0.22, elbowB: 1.88
+          },
+          ikF: { w: 1, x: 0.145, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.140, y: 0, roll: 0.22 },
+          hands: { F: 'open', B: 'fist' },
+          expr: 'focus'
+        },
+        {
+          t: 0.26,
+          ease: 'easeInBack',
+          hip: { x: -0.030, y: 0.076, rot: 0.02 },
+          angles: {
+            spineLower: 0.04, spineMid: 0.02, spineUpper: 0.0,
+            neck: -0.06, head: -0.04,
+            clavicleF: -0.06, shoulderF: 0.30, elbowF: 1.78, wristF: 0.22,
+            clavicleB: 0.16, shoulderB: 0.36, elbowB: 1.92
+          },
+          ikF: { w: 1, x: 0.142, y: 0, roll: 0.08 },
+          ikB: { w: 1, x: -0.142, y: 0, roll: 0.32 },
+          hands: { F: 'open', B: 'fist' },
+          expr: 'focus'
+        },
+        {
+          t: 0.38,
+          ease: 'easeOutExpo',
+          hip: { x: 0.050, y: 0.064, rot: 0.18 },
+          angles: {
+            spineLower: 0.08, spineMid: 0.10, spineUpper: 0.06,
+            neck: -0.20, head: -0.16,
+            clavicleF: 0.28, shoulderF: 1.30, elbowF: 0.08, wristF: 0.04,
+            clavicleB: -0.04, shoulderB: -0.20, elbowB: 1.95
+          },
+          ikF: { w: 1, x: 0.176, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.142, y: 0, roll: 0.56 },
+          hands: { F: 'open', B: 'open' },
+          expr: 'shout'
+        },
+        {
+          t: 0.62,
+          ease: 'easeInOutSine',
+          hip: { x: 0.044, y: 0.066, rot: 0.16 },
+          angles: {
+            spineLower: 0.08, spineMid: 0.09, spineUpper: 0.05,
+            neck: -0.18, head: -0.14,
+            clavicleF: 0.24, shoulderF: 1.22, elbowF: 0.18, wristF: 0.06,
+            clavicleB: 0.0, shoulderB: -0.14, elbowB: 1.92
+          },
+          ikF: { w: 1, x: 0.172, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.142, y: 0, roll: 0.50 },
+          hands: { F: 'open', B: 'open' },
+          expr: 'focus'
+        },
+        {
+          t: 1.0,
+          ease: 'easeOutCubic',
+          hip: { x: 0.0, y: 0.068, rot: 0.10 },
+          angles: {
+            spineLower: 0.05, spineMid: 0.06, spineUpper: 0.03,
+            neck: -0.12, head: -0.09,
+            clavicleF: 0.12, shoulderF: 0.60, elbowF: 1.52,
+            clavicleB: 0.10, shoulderB: 0.22, elbowB: 1.88
+          },
+          ikF: { w: 1, x: 0.145, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.140, y: 0, roll: 0.22 },
+          hands: { F: 'open', B: 'fist' },
+          expr: 'focus'
+        }
+      ],
+      events: [
+        { t: 0.24, type: 'sfx', data: { name: 'cast' } },
+        { t: 0.28, type: 'smearOn', data: { limb: 'handF' } },
+        { t: 0.34, type: 'vfx', data: { kind: 'cast_ring', hand: 'F' } },
+        { t: 0.48, type: 'smearOff', data: {} }
+      ]
+    },
+
+    /* 13. CAST ULT — tarik energi singkat lalu dorong kuat untuk Ultimate Beam */
+    {
+      id: 'cast_ult',
+      label: 'Cast Ult',
+      duration: 0.65,
+      loop: false,
+      phases: { anticipationEnd: 0.36, activeEnd: 0.74 },
+      keys: [
+        {
+          t: 0.0,
+          ease: 'easeInOutSine',
+          hip: { x: 0.0, y: 0.068, rot: 0.10 },
+          angles: {
+            spineLower: 0.05, spineMid: 0.06, spineUpper: 0.03,
+            neck: -0.12, head: -0.09,
+            clavicleF: 0.12, shoulderF: 0.60, elbowF: 1.52,
+            clavicleB: 0.10, shoulderB: 0.22, elbowB: 1.88
+          },
+          ikF: { w: 1, x: 0.145, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.140, y: 0, roll: 0.22 },
+          hands: { F: 'fist', B: 'fist' },
+          expr: 'focus'
+        },
+        {
+          t: 0.22,
+          ease: 'easeInOutSine',
+          hip: { x: -0.050, y: 0.086, rot: -0.08 },
+          angles: {
+            spineLower: 0.06, spineMid: 0.0, spineUpper: -0.02,
+            neck: 0.02, head: 0.02,
+            clavicleF: -0.10, shoulderF: 0.32, elbowF: 1.82, wristF: 0.35,
+            clavicleB: 0.14, shoulderB: 0.34, elbowB: 1.94
+          },
+          ikF: { w: 1, x: 0.150, y: 0, roll: 0.10 },
+          ikB: { w: 1, x: -0.150, y: 0, roll: 0.36 },
+          hands: { F: 'open', B: 'open' },
+          expr: 'focus'
+        },
+        {
+          t: 0.34,
+          ease: 'easeInOutSine',
+          hip: { x: -0.020, y: 0.092, rot: -0.04 },
+          angles: {
+            spineLower: 0.08, spineMid: 0.02, spineUpper: 0.0,
+            neck: -0.02, head: 0.0,
+            clavicleF: -0.14, shoulderF: 0.18, elbowF: 1.90, wristF: 0.40,
+            clavicleB: 0.16, shoulderB: 0.30, elbowB: 1.92
+          },
+          ikF: { w: 1, x: 0.152, y: 0, roll: 0.14 },
+          ikB: { w: 1, x: -0.152, y: 0, roll: 0.42 },
+          hands: { F: 'open', B: 'open' },
+          expr: 'focus'
+        },
+        {
+          t: 0.48,
+          ease: 'easeOutExpo',
+          hip: { x: 0.075, y: 0.060, rot: 0.22 },
+          angles: {
+            spineLower: 0.10, spineMid: 0.12, spineUpper: 0.07,
+            neck: -0.22, head: -0.18,
+            clavicleF: 0.32, shoulderF: 1.42, elbowF: 0.04, wristF: 0.02,
+            clavicleB: -0.06, shoulderB: -0.24, elbowB: 1.96
+          },
+          ikF: { w: 1, x: 0.186, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.146, y: 0, roll: 0.62 },
+          hands: { F: 'open', B: 'open' },
+          expr: 'shout'
+        },
+        {
+          t: 0.72,
+          ease: 'easeInOutSine',
+          hip: { x: 0.066, y: 0.062, rot: 0.20 },
+          angles: {
+            spineLower: 0.10, spineMid: 0.11, spineUpper: 0.06,
+            neck: -0.20, head: -0.16,
+            clavicleF: 0.28, shoulderF: 1.34, elbowF: 0.12, wristF: 0.04,
+            clavicleB: 0.0, shoulderB: -0.16, elbowB: 1.93
+          },
+          ikF: { w: 1, x: 0.181, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.145, y: 0, roll: 0.56 },
+          hands: { F: 'open', B: 'open' },
+          expr: 'shout'
+        },
+        {
+          t: 1.0,
+          ease: 'easeOutCubic',
+          hip: { x: 0.0, y: 0.068, rot: 0.10 },
+          angles: {
+            spineLower: 0.05, spineMid: 0.06, spineUpper: 0.03,
+            neck: -0.12, head: -0.09,
+            clavicleF: 0.12, shoulderF: 0.60, elbowF: 1.52,
+            clavicleB: 0.10, shoulderB: 0.22, elbowB: 1.88
+          },
+          ikF: { w: 1, x: 0.145, y: 0, roll: 0.0 },
+          ikB: { w: 1, x: -0.140, y: 0, roll: 0.22 },
+          hands: { F: 'fist', B: 'fist' },
+          expr: 'focus'
+        }
+      ],
+      events: [
+        { t: 0.22, type: 'sfx', data: { name: 'cast' } },
+        { t: 0.30, type: 'smearOn', data: { limb: 'handF' } },
+        { t: 0.34, type: 'vfx', data: { kind: 'charge', hand: 'F' } },
+        { t: 0.44, type: 'sfx', data: { name: 'beam' } },
+        { t: 0.58, type: 'smearOff', data: {} }
+      ]
     }
   ];
 

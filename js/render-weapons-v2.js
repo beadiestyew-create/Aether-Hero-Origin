@@ -483,7 +483,7 @@
   /**
    * Draws a tapered anime slash smear ribbon from ordered sample array (oldest -> newest).
    */
-  function renderSmearRibbon(ctx, ordered, count, weaponId, isShadow) {
+  function renderSmearRibbon(ctx, ordered, count, weaponId, isShadow, heroBase, heroCore) {
     if (count < 2) return;
     let baseCol = '#ffe27a';
     let coreCol = '#ffffff';
@@ -497,6 +497,9 @@
       baseCol = isShadow ? '#ffd86b' : '#f8d26b';
       coreCol = '#ffffff';
     }
+    // Palet aksen hero (TRAIL_COLORS) menimpa warna default bila tersedia.
+    if (heroBase) baseCol = heroBase;
+    if (heroCore) coreCol = heroCore;
 
     ctx.save();
     // Main translucent tapered crescent ribbon (tail tapers cleanly to a point at i=0)
@@ -590,6 +593,8 @@
     const weaponId = (opts && opts.weaponId) || 'none';
     const isShadow = opts && opts.theme === 'shadow';
     const paused = Boolean(opts && opts.paused);
+    const heroBase = opts && opts.baseColor;
+    const heroCore = opts && opts.coreColor;
 
     if (trail.activeClipId !== clip.id) {
       clearSmearTrail(trail);
@@ -618,7 +623,7 @@
         dst.tx = _ptScratch.tx;
         dst.ty = _ptScratch.ty;
       }
-      renderSmearRibbon(ctx, _ordered, count, weaponId, isShadow);
+      renderSmearRibbon(ctx, _ordered, count, weaponId, isShadow, heroBase, heroCore);
       return;
     }
 
@@ -641,7 +646,7 @@
       dst.tx = src.tx;
       dst.ty = src.ty;
     }
-    renderSmearRibbon(ctx, _ordered, n, weaponId, isShadow);
+    renderSmearRibbon(ctx, _ordered, n, weaponId, isShadow, heroBase, heroCore);
   }
 
   AHO.RenderWeaponsV2 = {
