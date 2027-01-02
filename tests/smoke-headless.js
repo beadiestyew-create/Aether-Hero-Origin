@@ -25,6 +25,7 @@ const HEADLESS_MODULES = [
   'js/roster-v2.js',
   'js/traits-v2.js',
   'js/sorcery-v2.js',
+  'js/ai-v2.js',
   'js/engine-v2.js'
 ];
 
