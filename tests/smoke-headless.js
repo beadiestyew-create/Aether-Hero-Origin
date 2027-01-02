@@ -134,7 +134,7 @@ function findNonFiniteInDuel(duel, duelIdx, frame) {
 function test20AiDuels(AHO) {
   const DUEL_COUNT = 20;
   const dt = 1 / 60;
-  const maxFrames = Math.ceil(AHO.EngineV2.DUEL_TIMEOUT / dt);
+  const maxFrames = Math.ceil((AHO.EngineV2.DUEL_TIMEOUT * 3 + 10) / dt);
   let finishedCount = 0;
   const nonFinite = [];
 
@@ -142,6 +142,8 @@ function test20AiDuels(AHO) {
     const duel = AHO.EngineV2.createDuel({
       p1Control: 'ai',
       p2Control: 'ai',
+      headless: true,
+      roundsToWin: 2,
       rng: mulberry32(1001 + i * 97)
     });
 
@@ -361,10 +363,43 @@ function testEngineClipsInPoseStudio(AHO) {
   return { ok: true, detail: `${used.size} klip EngineV2 terdaftar di Pose Studio (termasuk kick_front)` };
 }
 
+function testFlightCeiling(AHO) {
+  const E = AHO.EngineV2;
+  const duel = E.createDuel({
+    p1: 'andre',
+    p2: 'emperor',
+    p1Control: 'human',
+    p2Control: 'human',
+    headless: true,
+    rng: mulberry32(5051)
+  });
+  duel.p1.en = 100;
+  duel.p2.en = 100;
+  duel.setInput('p1', { wantFly: true, moveY: -1 });
+  duel.setInput('p2', { wantFly: true, moveY: -1 });
+  let maxAlt1 = 0;
+  let maxAlt2 = 0;
+  for (let i = 0; i < 120; i++) {
+    duel.step(1 / 60);
+    duel.setInput('p1', { moveY: -1 });
+    duel.setInput('p2', { moveY: -1 });
+    maxAlt1 = Math.max(maxAlt1, E.FLOOR_Y - duel.p1.y);
+    maxAlt2 = Math.max(maxAlt2, E.FLOOR_Y - duel.p2.y);
+  }
+  const cap1 = duel._maxFlightAlt(duel.p1);
+  const cap2 = duel._maxFlightAlt(duel.p2);
+  const ok = maxAlt1 <= cap1 + 1.5 && maxAlt2 <= cap2 + 1.5 && maxAlt1 > 50;
+  return {
+    ok,
+    detail: `p1=${maxAlt1.toFixed(1)}/${cap1.toFixed(1)}px, p2=${maxAlt2.toFixed(1)}/${cap2.toFixed(1)}px`
+  };
+}
+
 function main() {
   const AHO = loadHeadlessAHO();
   const tests = [
-    ['20 duel AI (0 NaN)', () => test20AiDuels(AHO)],
+    ['20 duel AI BO3 (0 NaN)', () => test20AiDuels(AHO)],
+    ['batas terbang <= loncatan maks', () => testFlightCeiling(AHO)],
     ['salto_flip terangkat', () => testSaltoFlipLift(AHO)],
     ['inReach tak memukul ke atas', () => testInReachNoUpwardHit(AHO)],
     ['beamStruggle tolak beam searah', () => testBeamStruggleRejectsSameDirection(AHO)],
