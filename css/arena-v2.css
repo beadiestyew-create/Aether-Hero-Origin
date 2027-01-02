@@ -232,6 +232,84 @@ html, body {
   opacity: 1;
 }
 
+.round-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.round-label {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.8px;
+  color: var(--accent-hi);
+}
+
+.round-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.round-pips i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  background: rgba(5, 10, 22, 0.72);
+  transform: skewX(-14deg);
+}
+
+.round-pips.p1 i.won {
+  background: var(--p1);
+  border-color: var(--accent-hi);
+}
+
+.round-pips.p2 i {
+  transform: skewX(14deg);
+}
+
+.round-pips.p2 i.won {
+  background: var(--p2);
+  border-color: #fbcfe8;
+}
+
+.round-banner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 16;
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity 0.16s ease, transform 0.18s ease;
+}
+
+.round-banner.show {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.round-banner-title {
+  font-size: clamp(28px, 6vw, 48px);
+  font-weight: 900;
+  letter-spacing: 3px;
+  color: var(--accent-hi);
+  text-shadow: 0 3px 0 #070d1c, 0 0 18px rgba(7, 13, 28, 0.9);
+}
+
+.round-banner-sub {
+  margin-top: 4px;
+  font-size: clamp(13px, 2.4vw, 18px);
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #ffffff;
+  text-shadow: 0 2px 0 #070d1c;
+}
+
 /* Center timer */
 .hud-center {
   display: flex;
