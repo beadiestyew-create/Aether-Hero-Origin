@@ -31,6 +31,11 @@
       </div>
 
       <div class="hud-center">
+        <div class="round-strip">
+          <div class="round-pips p1" id="p1Pips"><i></i><i></i></div>
+          <span class="round-label" id="roundLabel">R1</span>
+          <div class="round-pips p2" id="p2Pips"><i></i><i></i></div>
+        </div>
         <div class="timer-box"><span id="timerText">04:00</span></div>
         <div class="od-badge" id="odBadge">NORMAL</div>
       </div>
@@ -124,6 +129,12 @@
       <button type="button" class="ctrl-btn ctrl-toggle" id="btnCtrlToggle" aria-expanded="true" aria-controls="ctrlBar" title="Lipat / buka panel kontrol"><span>▾ Kontrol</span></button>
     </div>
 
+    <!-- ROUND BANNER -->
+    <div class="round-banner" id="roundBanner" aria-hidden="true">
+      <div class="round-banner-title" id="roundBannerTitle">ROUND 1</div>
+      <div class="round-banner-sub" id="roundBannerSub">FIGHT!</div>
+    </div>
+
     <!-- RESULT OVERLAY -->
     <div class="result-overlay" id="resultOverlay">
       <div class="result-card">
@@ -207,6 +218,34 @@
       const p2Combo = document.getElementById('p2Combo');
       const timerText = document.getElementById('timerText');
       const odBadge = document.getElementById('odBadge');
+      const roundLabel = document.getElementById('roundLabel');
+      const p1Pips = document.getElementById('p1Pips');
+      const p2Pips = document.getElementById('p2Pips');
+      const roundBanner = document.getElementById('roundBanner');
+      const roundBannerTitle = document.getElementById('roundBannerTitle');
+      const roundBannerSub = document.getElementById('roundBannerSub');
+      let bannerTimer = 0;
+      function showBanner(title, sub, durMs) {
+        if (!roundBanner) return;
+        clearTimeout(bannerTimer);
+        roundBannerTitle.textContent = title;
+        roundBannerSub.textContent = sub || '';
+        roundBanner.classList.add('show');
+        bannerTimer = setTimeout(() => { roundBanner.classList.remove('show'); }, durMs || 1200);
+      }
+      function panOf(x) {
+        if (!Number.isFinite(x)) return 0;
+        const p = (x - cam.x) / 520;
+        return p < -0.8 ? -0.8 : (p > 0.8 ? 0.8 : p);
+      }
+      function matOf(side) {
+        const f = duel && (side === 'p2' ? duel.p2 : duel.p1);
+        const w = f && !f.weaponThrown ? f.weapon : 'none';
+        if (w === 'cyan_sword' || w === 'sword' || w === 'scythe') return 'blade';
+        if (w === 'star_staff' || w === 'crescent_staff' || w === 'hammer') return 'blunt';
+        if (f && f.id === 'genderuwo') return 'claw';
+        return 'fist';
+      }
       const btnSfx = document.getElementById('btnSfx');
       const resultOverlay = document.getElementById('resultOverlay');
       const resultTitle = document.getElementById('resultTitle');
@@ -661,7 +700,11 @@
             if (ev.guarded) EffectsV2.addShake(fx, 1.8);
             else if (isCrit) EffectsV2.addShake(fx, Math.max(feel.shake, 10), ev.kbX || 0, ev.kbY || 0);
             else EffectsV2.addShake(fx, feel.shake, ev.kbX || 0, ev.kbY || 0);
-            AudioV2.play(ev.guarded ? 'guard' : (isCrit ? 'crit' : 'hit'));
+            AudioV2.play(ev.guarded ? 'guard' : (isCrit ? 'crit' : (ev.heavy ? 'heavy' : 'hit')), {
+              pan: panOf(ev.x),
+              mat: ev.isMelee ? matOf(ev.attacker) : undefined,
+              elem: !ev.isMelee ? ev.elem : undefined
+            });
             break;
           }
           case 'parry':
@@ -669,7 +712,15 @@
             EffectsV2.spawnRing(fx, ev.x, ev.y, '#38bdf8', 10, 82, 0.30, 2.4);
             EffectsV2.spawnSparkBurst(fx, ev.x, ev.y, '#38bdf8', 14, 310, true);
             EffectsV2.addShake(fx, 4);
-            AudioV2.play('parry');
+            AudioV2.play(matOf(ev.side) === 'blade' ? 'parry_blade' : 'parry', { pan: panOf(ev.x) });
+            break;
+          case 'reflect':
+            EffectsV2.spawnText(fx, ev.x, ev.y, 'REFLECT!', '#5ce1ff', 17);
+            EffectsV2.spawnRing(fx, ev.x, ev.y, '#5ce1ff', 8, 56, 0.24, 2.2);
+            AudioV2.play('tk_deflect', { pan: panOf(ev.x) });
+            break;
+          case 'struggle':
+            AudioV2.play('struggle', { pan: panOf(ev.x), vol: 0.75 });
             break;
           case 'dodge':
             if (ui.renderer === 'skinned' && SkinnedV2) {
@@ -761,15 +812,15 @@
             EffectsV2.spawnRing(fx, ev.x, ev.y, pal.core, 10, 84, 0.34, 3.0, { sec: pal.mid, cardinals: true });
             EffectsV2.addShake(fx, 9);
             EffectsV2.addFlash(fx, pal.mid, 0.16, false);
-            AudioV2.play('beam');
+            AudioV2.play('beam', { pan: panOf(ev.x), elem: ev.elem });
             break;
           }
           case 'beamStruggle':
-            EffectsV2.spawnText(fx, ev.x, ev.y - 46, 'BEAM STRUGGLE!', '#ffe58f', 22);
+            EffectsV2.spawnText(fx, ev.x, ev.y - 46, ui.mode === 'p1-ai' ? 'TAP J / SPACE!' : 'BEAM STRUGGLE!', '#ffe58f', 22);
             EffectsV2.triggerDim(fx, 0.44, 1.3);
             EffectsV2.triggerSpeedLines(fx, { mode: 'radial', alpha: 0.62, hold: 1.2, color: '#ffffff' });
             EffectsV2.addShake(fx, 10);
-            AudioV2.play('clash');
+            AudioV2.play('clash', { pan: panOf(ev.x) });
             break;
           case 'beamWin': {
             const pal = SorceryV2.getElementPalette(ev.elem);
@@ -784,10 +835,12 @@
             break;
           case 'pickup':
             EffectsV2.spawnRing(fx, ev.x, ev.y, '#34d399', 8, 42, 0.24, 1.8);
+            AudioV2.play('pickup', { pan: panOf(ev.x) });
             break;
           case 'totem':
             EffectsV2.spawnText(fx, ev.x, ev.y - 52, 'NAFAS SURGA!', '#34d399', 20);
             EffectsV2.spawnRing(fx, ev.x, ev.y, '#34d399', 14, 110, 0.44, 2.8);
+            AudioV2.play('totem', { pan: panOf(ev.x) });
             break;
           case 'impactFrame':
             EffectsV2.triggerImpactFrame(fx, ev.dur || 0.048, ev.dark !== false);
@@ -795,13 +848,38 @@
           case 'overdrive':
             EffectsV2.spawnText(fx, cam.x, EngineV2.FLOOR_Y - 168, `OVERDRIVE ${ev.label}!`, ev.level === 4 ? '#fb7185' : '#f5c442', 24);
             AudioV2.play('overdrive');
+            if (AudioV2.setAmbientOverdrive) AudioV2.setAmbientOverdrive(ev.level === 4 ? 2 : (ev.level === 2 ? 1 : 0));
             break;
           case 'ko': {
             const loser = duel && (ev.loser === 'p2' ? duel.p2 : duel.p1);
             const lc = loser ? Rig.getAnchor(loser, 'center') : { x: cam.x, y: EngineV2.FLOOR_Y - 80 };
             const winner = duel && (ev.winner === 'p2' ? duel.p2 : duel.p1);
             EffectsV2.spawnKO(fx, lc.x, lc.y, winner ? winner.aura : '#f5b841');
-            AudioV2.play('ko');
+            AudioV2.play('ko', { pan: panOf(lc.x) });
+            break;
+          }
+          case 'roundEnd': {
+            const winF = duel && (ev.winner === 'p2' ? duel.p2 : duel.p1);
+            const wName = winF ? winF.name.toUpperCase() : ev.winner.toUpperCase();
+            const sc = ev.roundWins ? `${ev.roundWins.p1} – ${ev.roundWins.p2}` : '';
+            if (!ev.matchWon) {
+              showBanner(ev.reason === 'ko' ? 'K.O.!' : 'TIME UP!', `${wName}  •  ${sc}`, 1500);
+            } else {
+              AudioV2.play('win_fanfare');
+            }
+            break;
+          }
+          case 'roundStart': {
+            if (duel) {
+              EffectsV2.clear(fx);
+              clearSpeedStreaks();
+              visuals.p1 = createVisualState(duel.p1);
+              visuals.p2 = createVisualState(duel.p2);
+              syncSkinFlags();
+              if (AudioV2.setAmbientOverdrive) AudioV2.setAmbientOverdrive(0);
+              showBanner(`ROUND ${ev.roundNum}`, 'FIGHT!', 1100);
+              AudioV2.play('fight');
+            }
             break;
           }
           default:
@@ -827,6 +905,7 @@
           p2: p2Id,
           p1Control: ui.mode === 'p1-ai' ? 'human' : 'ai',
           p2Control: 'ai',
+          roundsToWin: 2,
           equalized: ui.equalized,
           equalNoPassives: false,
           onEvent: onEngineEvent
@@ -849,6 +928,11 @@
         cam.y = EngineV2.FLOOR_Y - (ui.viewH < 460 ? 68 : 96);
         syncHud();
         syncSkinFlags();
+        showBanner('ROUND 1', 'FIGHT!', 1050);
+        if (AudioV2.startAmbient) {
+          AudioV2.startAmbient(ui.theme === 'shadow' ? 'shadow' : 'galaxy');
+          AudioV2.setAmbientOverdrive(0);
+        }
       }
 
       function formatClock(sec) {
@@ -878,6 +962,17 @@
         p2Combo.textContent = `${p2.comboLanded} HIT`;
         p2Combo.classList.toggle('show', p2.comboLanded >= 2);
 
+        if (roundLabel && duel.roundNum) roundLabel.textContent = `R${duel.roundNum}`;
+        if (p1Pips && duel.roundWins) {
+          const w1 = duel.roundWins.p1 || 0;
+          const dots1 = p1Pips.children;
+          for (let i = 0; i < dots1.length; i++) dots1[i].classList.toggle('won', i < w1);
+        }
+        if (p2Pips && duel.roundWins) {
+          const w2 = duel.roundWins.p2 || 0;
+          const dots2 = p2Pips.children;
+          for (let i = 0; i < dots2.length; i++) dots2[i].classList.toggle('won', i < w2);
+        }
         timerText.textContent = formatClock(duel.timeout - duel.time);
         const od = duel.getOverdrive();
         odBadge.textContent = od.label;
@@ -899,8 +994,9 @@
           resultOverlay.classList.add('show');
           resultTitle.textContent = duel.finishReason === 'ko' ? 'K.O.!' : 'TIME UP!';
           const winF = duel.winner === 'p1' ? p1 : p2;
-          resultWinner.textContent = `${winF.name.toUpperCase()} MENANG`;
-          resTime.textContent = formatClock(duel.time);
+          const rw = duel.roundWins ? ` [${duel.roundWins.p1}–${duel.roundWins.p2}]` : '';
+          resultWinner.textContent = `${winF.name.toUpperCase()} MENANG${rw}`;
+          resTime.textContent = formatClock(duel.totalTime || duel.time);
           resP1Dmg.textContent = Roster.formatNum(p1.stats.dmg);
           resP2Dmg.textContent = Roster.formatNum(p2.stats.dmg);
         }
@@ -1333,10 +1429,14 @@
         for (const k in keys) keys[k] = false;
       }
       window.addEventListener('pointerdown', () => AudioV2.unlock(), { once: true });
+      const MASH_KEYS = { KeyJ: true, Space: true, KeyU: true, KeyI: true };
       window.addEventListener('keydown', (e) => {
         if (PREVENT_SCROLL_KEYS[e.code]) e.preventDefault();
         AudioV2.unlock();
         if (e.code === 'KeyM' && !e.repeat) toggleSfx();
+        if (!e.repeat && ui.mode === 'p1-ai' && MASH_KEYS[e.code] && duel && duel.sorceryState && duel.sorceryState.beamStruggle) {
+          duel.mashStruggle('p1');
+        }
         keys[e.code] = true;
         const move = MOVE_KEYS[e.code];
         if (move && !e.repeat) doMove(move);
@@ -1367,6 +1467,7 @@
         ui.paused = !ui.paused;
         btnPlay.querySelector('span').textContent = ui.paused ? 'Play' : 'Pause';
         btnPlay.classList.toggle('active', !ui.paused);
+        if (AudioV2.setAmbientPaused) AudioV2.setAmbientPaused(ui.paused);
       });
 
       document.getElementById('btnRestart').addEventListener('click', initDuel);
