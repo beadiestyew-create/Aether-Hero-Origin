@@ -267,7 +267,7 @@
       name: 'Yukishiro Akane',
       category: 'Custom',
       icon: 'snowflake',
-      tier: 3,
+      tier: 4,
       power: 82,
       speed: 91,
       energy: 80,

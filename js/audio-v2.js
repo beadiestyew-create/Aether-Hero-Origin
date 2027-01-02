@@ -138,7 +138,27 @@
     return true;
   }
 
-  function play(name, _opts) {
+  const SFX_ALIAS = Object.freeze({
+    whoosh: 'swing',
+    whoosh_jab: 'swing',
+    whoosh_hook: 'swing',
+    whoosh_heavy: 'swing',
+    whoosh_kick: 'swing',
+    staff_thrust: 'swing',
+    staff_sweep: 'swing',
+    staff_slam: 'knockdown',
+    scythe_slash: 'swing',
+    scythe_sweep: 'swing',
+    scythe_leap: 'jump',
+    kip_up: 'jump',
+    body_slam: 'knockdown',
+    dash_burst: 'dash',
+    parry_deflect: 'parry',
+    hit_recoil: 'hit'
+  });
+
+  function play(rawName, _opts) {
+    const name = SFX_ALIAS[rawName] || rawName;
     if (_muted || _volume <= 0.001 || !name || _activeVoices >= MAX_VOICES) return false;
     const ctx = ensureContext();
     if (!ctx || ctx.state === 'closed') return false;

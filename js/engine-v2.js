@@ -67,7 +67,8 @@
     jab: Object.freeze({ cost: 0, cd: 0.2, rate: 1.35, dmg: 0.6, step: 24, reach: 0.68, limb: 'handF' }),
     kick: Object.freeze({ cost: 0, cd: 0.9, rate: 1.1, dmg: 0.95, step: 60, reach: 0.74, limb: 'toeF', kb: 560 }),
     spin_slash: Object.freeze({ cost: 12, cd: 3.2, rate: 1, dmg: 1.9, step: 190, reachMul: 1.28, heavy: true, allAround: true, hitstop: 0.075 }),
-    master: Object.freeze({ cost: 22, cd: 5.5, rate: 1.15, dmg: 2.35, step: 220, reachMul: 1.38, kb: 540, heavy: true, allAround: false, hitstop: 0.085 }),
+    master: Object.freeze({ cost: 0, cd: 10.0, rate: 1.05, dmg: 2.65, step: 220, reachMul: 1.42, kb: 560, heavy: true, allAround: false, hitstop: 0.088 }),
+    grab: Object.freeze({ cost: 0, cd: 3.6, rate: 1.0, dmg: 1.65, step: 90, reach: 0.80, kb: 480, heavy: true, allAround: false, hitstop: 0.075 }),
     salto_flip: Object.freeze({ cost: 10, cd: 2.4, duration: 0.75, invulnFrom: 0.1, invulnTime: 0.42, hop: 330 })
   });
 
@@ -154,6 +155,18 @@
         combo: ['scythe_1', 'scythe_2', 'scythe_3']
       };
     }
+    if (weaponId === 'cyan_sword' || weaponId === 'sword' || weaponId === 'dual_sword' || weaponId === 'double_blade') {
+      return {
+        idle: 'idle_stance',
+        combo: ['slash_mid', 'sword_cross', 'overhead_cleave']
+      };
+    }
+    if (weaponId === 'crescent_staff' || weaponId === 'spear' || weaponId === 'polearm') {
+      return {
+        idle: 'staff_idle',
+        combo: ['pole_thrust', 'pole_sweep', 'pole_hook']
+      };
+    }
     return {
       idle: 'idle_stance',
       combo: ['unarmed_1', 'unarmed_2', 'unarmed_3']
@@ -219,6 +232,12 @@
       weapon,
       homeWeapon: weapon,
       weaponThrown: false,
+      weaponStolen: false,
+      stolenTimer: 0,
+      weaponDropImmune: 0,
+      lastWeaponMove: null,
+      lastUnarmedMove: null,
+      spinYaw: 0,
       weaponLv: stats.weaponLv,
       weaponMul: stats.weaponMul,
       archetype: hero.archetype || 'brawler',
@@ -236,6 +255,7 @@
       kickCd: 0,
       spin_slashCd: 0,
       masterCd: 0,
+      grabCd: 0,
       salto_flipCd: 0,
       moveTimer: 0,
       jumpPower: safeNum(hero.jumpPower, 1.0),
@@ -409,6 +429,7 @@
       this.winner = null; // 'p1' | 'p2' | 'draw'
       this.Sorcery = AHO.SorceryV2 || null;
       this.Ai = AHO.AiV2 || null;
+      this.Weapons = AHO.WeaponsV2 || null;
       this.sorceryState = this.Sorcery ? this.Sorcery.createState() : null;
       this.droppedWeapons = [];
       this.eventQueue = [];
@@ -520,8 +541,23 @@
     _startAttack(f, step, od) {
       const comboLen = f.clips.combo.length;
       const idx = clamp(step, 0, comboLen - 1);
-      const clipId = f.clips.combo[idx];
-      const meta = this.Rig.getClipMeta(clipId);
+      let clipId = f.clips.combo[idx];
+      const opp = this._other(f);
+      const W = this.Weapons || AHO.WeaponsV2;
+      if (W) {
+        if (f.weapon && f.weapon !== 'none' && !f.weaponThrown) {
+          // Campur jurus keluarga AH1 dengan kombo dasar (60% variasi AH1 agar segar)
+          if (this.rng() < 0.65 || f.weapon === 'cyan_sword' || f.weapon === 'crescent_staff') {
+            const picked = W.chooseWeaponMove(f, opp, idx, {}, this.rng);
+            if (picked) { clipId = picked; f.lastWeaponMove = picked; }
+          }
+        } else if (this.rng() < 0.72) {
+          const picked = W.chooseUnarmedMove(f, opp, idx, {}, this.rng);
+          if (picked) { clipId = picked; f.lastUnarmedMove = picked; }
+        }
+      }
+      const meta = this.Rig.getClipMeta(clipId) || this.Rig.getClipMeta(f.clips.combo[idx]);
+      if (meta) clipId = meta.id;
       const dur = meta ? meta.duration : 0.48;
       const hitOn = extractEventTime(meta, 'hitOn', 0.25) * dur;
       const hitOff = extractEventTime(meta, 'hitOff', 0.48) * dur;
@@ -546,7 +582,8 @@
         smearOff: smearWin ? smearWin.offT : null,
         hasHit: false,
         bufferedAttack: false,
-        isHeavy: idx === comboLen - 1
+        isHeavy: Boolean((meta && meta.meta && (meta.meta.weight === 'heavy' || meta.meta.tumble || meta.meta.isMaster)) || idx === comboLen - 1),
+        clipMeta: (meta && meta.meta) || null
       };
       this._setClip(f, clipId);
       // Slight forward combat step
@@ -567,18 +604,12 @@
     }
 
     _masterClip(f) {
-      const Rig = this.Rig;
-      const hasClip = (id) => Boolean(id && Rig && typeof Rig.getClipMeta === 'function' && Rig.getClipMeta(id));
-      if (f.weapon === 'star_staff') {
-        return hasClip('staff_3') ? 'staff_3' : (hasClip('spin_slash') ? 'spin_slash' : 'unarmed_3');
+      const W = this.Weapons || AHO.WeaponsV2;
+      if (W && typeof W.chooseWeaponMove === 'function') {
+        const picked = W.chooseWeaponMove(f, this._other(f), 2, { wantMaster: true }, this.rng);
+        if (picked) { f.lastWeaponMove = picked; return picked; }
       }
-      if (f.weapon === 'scythe') {
-        return hasClip('scythe_3') ? 'scythe_3' : (hasClip('spin_slash') ? 'spin_slash' : 'unarmed_3');
-      }
-      if (f.weapon === 'cyan_sword') {
-        return hasClip('spin_slash') ? 'spin_slash' : ((f.clips && f.clips.combo && f.clips.combo[2]) || 'unarmed_3');
-      }
-      return hasClip('spin_slash') ? 'spin_slash' : ((f.clips && f.clips.combo && f.clips.combo[2]) || 'unarmed_3');
+      return 'spin_slash';
     }
 
     _moveClip(f, name) {
@@ -586,6 +617,11 @@
       if (name === 'kick') return 'kick_front';
       if (name === 'spin_slash') return (!f.weapon || f.weapon === 'none') ? UNARMED_SPIN_SPEC.clipId : 'spin_slash';
       if (name === 'master') return this._masterClip(f);
+      if (name === 'grab') {
+        const W = this.Weapons || AHO.WeaponsV2;
+        const g = W && typeof W.chooseGrabMove === 'function' ? W.chooseGrabMove(f, this.rng) : 'body_slam';
+        return g || 'body_slam';
+      }
       return name;
     }
 
@@ -638,9 +674,13 @@
           smearOff: smearWin ? smearWin.offT : null,
           hasHit: false,
           bufferedAttack: false,
-          isHeavy: Boolean(mv.heavy)
+          isHeavy: Boolean(mv.heavy || (meta && meta.meta && meta.meta.weight === 'heavy')),
+          clipMeta: (meta && meta.meta) || null
         };
         f.vx = f.facing * mv.step * od.spd;
+        if (name === 'master' && meta && meta.label) {
+          this._emit('sorcSpellName', { side: f.side, x: f.x, y: f.y - 148 - (f.hoverY || 0), text: String(meta.label).toUpperCase() + '!', color: '#ffe58f', isUlt: false });
+        }
         this._setClip(f, resolvedClipId);
         const c = this.Rig.getAnchor(f, 'center');
         this._emit('swing', { side: f.side, clipId: resolvedClipId, step: f.attack.step, x: c.x, y: c.y });
@@ -740,8 +780,11 @@
     }
 
     _dropWeapon(f) {
-      if (!f || f.noDisarm || f.weaponThrown || !f.homeWeapon || f.homeWeapon === 'none') return false;
+      if (!f || f.noDisarm || f.weaponThrown || f.weaponStolen || !f.homeWeapon || f.homeWeapon === 'none') return false;
+      if ((f.weaponDropImmune || 0) > 0) return false;
+      const W = this.Weapons || AHO.WeaponsV2;
       const w = f.homeWeapon;
+      if (W && !W.canDropWeapon(w)) return false;
       const grip = this.Rig.getAnchor(f, 'weaponGripF');
       f.weaponThrown = true;
       f.weapon = 'none';
@@ -757,8 +800,8 @@
         vx: -f.facing * 240,
         vy: -320,
         angle: 0.25,
-        timer: 4.5,
-        pickupDelay: 0.8,
+        timer: (W && W.DROP_GROUND_DUR) || 6.0,
+        pickupDelay: 0.7,
         canPickup: false,
         grounded: false
       };
@@ -776,7 +819,18 @@
 
     _restoreWeapon(f, item, reason) {
       if (!f || !item) return;
+      const W = this.Weapons || AHO.WeaponsV2;
+      const other = this._other(f);
+      if (other && other.weaponStolen && other.weapon === f.homeWeapon) {
+        other.weaponStolen = false;
+        other.stolenTimer = 0;
+        other.weapon = other.homeWeapon && !other.weaponThrown ? other.homeWeapon : 'none';
+        other.clips = getClipSet(other.weapon);
+        if (other.state === 'neutral') other.clipId = idleClip(other);
+      }
       f.weaponThrown = false;
+      f.weaponStolen = false;
+      f.weaponDropImmune = (W && W.DROP_IMMUNE_DUR) || 8.0;
       f.weapon = f.homeWeapon;
       f.clips = getClipSet(f.homeWeapon);
       if (f.state === 'neutral') f.clipId = idleClip(f);
@@ -784,6 +838,17 @@
     }
 
     _updateDroppedWeapons(dt) {
+      for (let k = 0; k < 2; k++) {
+        const f = k === 0 ? this.p1 : this.p2;
+        if (f && f.weaponDropImmune > 0) f.weaponDropImmune = Math.max(0, f.weaponDropImmune - dt);
+        if (f && f.weaponStolen) {
+          f.stolenTimer -= dt;
+          if (f.stolenTimer <= 0 || f.dead) {
+            const owner = this._other(f);
+            this._restoreWeapon(owner, { weapon: owner.homeWeapon }, 'steal_timeout');
+          }
+        }
+      }
       for (let i = this.droppedWeapons.length - 1; i >= 0; i--) {
         const d = this.droppedWeapons[i];
         d.timer -= dt;
@@ -809,6 +874,20 @@
         } else if (d.canPickup && !owner.dead && Math.abs(owner.x - d.x) <= 58 && Math.abs(owner.y - FLOOR_Y) <= 45) {
           this.droppedWeapons.splice(i, 1);
           this._restoreWeapon(owner, d, 'walkover');
+        } else if (d.canPickup) {
+          const thief = this._other(owner);
+          const W = this.Weapons || AHO.WeaponsV2;
+          const canSteal = thief && !thief.dead && !thief.weaponStolen && (!thief.weapon || thief.weapon === 'none') &&
+            (W ? W.canStealWeapon(d.weapon, d.side, thief.side) : d.weapon !== 'hammer');
+          if (canSteal && Math.abs(thief.x - d.x) <= 58 && Math.abs(thief.y - FLOOR_Y) <= 45) {
+            this.droppedWeapons.splice(i, 1);
+            thief.weapon = d.weapon;
+            thief.weaponStolen = true;
+            thief.stolenTimer = (W && W.STEAL_DUR) || 8.0;
+            thief.clips = getClipSet(d.weapon);
+            if (thief.state === 'neutral') thief.clipId = idleClip(thief);
+            this._emit('weaponSteal', { side: thief.side, from: owner.side, weapon: d.weapon, x: thief.x, y: FLOOR_Y - 60 });
+          }
         }
       }
     }
@@ -1067,7 +1146,9 @@
               attacker.attack = null;
               this._setClip(attacker, 'hit_stagger');
             }
-            if (attacker && !attacker.weaponThrown && attacker.homeWeapon && attacker.homeWeapon !== 'none' && this.rng() < 0.30) {
+            const W = this.Weapons || AHO.WeaponsV2;
+            const dropP = W ? W.rollDropChance(attacker) : 0.30;
+            if (attacker && dropP > 0 && this.rng() < dropP) {
               this._dropWeapon(attacker);
             }
             this.hitstop = Math.max(this.hitstop, 0.072);
@@ -1168,7 +1249,10 @@
       }
 
       if (cleanHit) {
-        if (isHeavy) {
+        if (isHeavy || o.isGrab) {
+          const Wd = this.Weapons || AHO.WeaponsV2;
+          const dp = Wd ? Wd.rollDropChance(target) : 0;
+          if (dp > 0 && this.rng() < dp) this._dropWeapon(target);
           this._startKnockdown(target, kbX, kbY);
           this.hitstop = Math.max(this.hitstop, hitStop);
         } else {
@@ -1316,15 +1400,26 @@
 
       if (inSegment || inUnarmedClose) {
         atk.hasHit = true;
-        const stepMult = mv ? mv.dmg : (atk.step === 2 ? 1.55 : (atk.step === 1 ? 1.20 : 1.0));
+        const cm = atk.clipMeta;
+        // S-grade Mastery Throw Reversal (30% chance to break a grab)
+        if (cm && cm.isGrab && (def.mastery || 0) >= 4 && !def.dead && this.rng() < 0.30) {
+          att.vx = -att.facing * 320;
+          att.hitstunTimer = 0.36;
+          att.state = 'hitstun';
+          att.attack = null;
+          this._emit('sorcText', { x: def.x, y: def.y - 120, text: 'REVERSAL!', color: '#38bdf8', size: 18 });
+          return;
+        }
+        const stepMult = cm && cm.dmg ? cm.dmg : (mv ? mv.dmg : (atk.step === 2 ? 1.55 : (atk.step === 1 ? 1.20 : 1.0)));
         const baseDmg = (att.baseAtk || 450) * stepMult;
-        const weight = (mv && mv.heavy) || atk.isHeavy ? 'heavy' : (mv === MOVES.kick ? 'med' : 'light');
+        const weight = (cm && cm.weight === 'heavy') || (mv && mv.heavy) || atk.isHeavy ? 'heavy' : (mv === MOVES.kick ? 'med' : 'light');
         this.applyDamage(att, def, baseDmg, {
           tier: atk.isHeavy ? 'heavy' : 'basic',
           isHeavy: atk.isHeavy,
+          isGrab: Boolean(cm && cm.isGrab),
           weight,
           isMelee: true,
-          kbBase: mv ? mv.kb : 0,
+          kbBase: (cm && cm.kbX) ? cm.kbX : (mv ? mv.kb : 0),
           hitstop: mv ? mv.hitstop : 0,
           elem: att.weapon === 'scythe' ? 'slash' : 'energy'
         });
@@ -1529,6 +1624,7 @@
       f.kickCd = Math.max(0, f.kickCd - dt);
       f.spin_slashCd = Math.max(0, f.spin_slashCd - dt);
       f.masterCd = Math.max(0, f.masterCd - dt);
+      f.grabCd = Math.max(0, (f.grabCd || 0) - dt);
       f.salto_flipCd = Math.max(0, f.salto_flipCd - dt);
 
       if (f.comboResetTimer > 0) {
@@ -1550,8 +1646,20 @@
       if (f.ccImmuneTimer > 0) f.ccImmuneTimer = Math.max(0, f.ccImmuneTimer - dt);
 
       if (!f.dead) {
-        // Passive EN regen & Regen trait
-        f.en = Math.min(f.maxEn, f.en + (f.enRegen * 0.42) * od.en * dt);
+        // Passive EN regen & Regen trait (terbang 2D memakan energi & tanpa regen pasif)
+        if (f.flying) {
+          const alt = Math.max(0, FLOOR_Y - (f.y || FLOOR_Y));
+          const overAlt = Math.max(0, alt - 180);
+          const drainRate = 5.5 + Math.pow(overAlt / 140, 1.5) * 9.0;
+          f.en = Math.max(0, f.en - drainRate * dt);
+          if (f.en <= 0.5) {
+            f.flying = false;
+            f.flightLockTimer = Math.max(f.flightLockTimer || 0, 1.8);
+            this._emit('lowEn', { side: f.side, x: f.x, y: f.y - 110 });
+          }
+        } else {
+          f.en = Math.min(f.maxEn, f.en + (f.enRegen * 0.42) * od.en * dt);
+        }
         const heal = this.Traits.calcRegen(f, dt, od.heal);
         if (heal > 0) f.hp = Math.min(f.maxHp, f.hp + heal);
         if (f.burnTimer > 0) {
@@ -1686,7 +1794,8 @@
         f.moveTimer -= dt;
         f.vx *= Math.pow(0.22, dt);
         if (before < mv.invulnFrom && before + dt >= mv.invulnFrom) {
-          f.invulnTimer = Math.max(f.invulnTimer, mv.invulnTime);
+          const bonus = (f.mastery || 0) >= 4 ? 0.15 : 0;
+          f.invulnTimer = Math.max(f.invulnTimer, mv.invulnTime + bonus);
         }
         this._setClip(f, 'salto_flip');
         if (f.moveTimer <= 0) {
@@ -1718,7 +1827,8 @@
         f.facing = toOpp;
         const canFly = (f.mobility === 'flight' || f.flight) && (f.flightLockTimer || 0) <= 0;
         if (canFly) {
-          if (inp.wantFly === true && !f.flying) {
+          if (inp.wantFly === true && !f.flying && f.en >= 12) {
+            f.en = Math.max(0, f.en - 4);
             f.flying = true;
             f.grounded = false;
             f.vy = Math.min(f.vy, -240);
@@ -1761,8 +1871,9 @@
           f.state = 'neutral';
           this._setClip(f, 'jump_air');
           this._emit('sorcGroundSlam', { x: f.x, y: FLOOR_Y, scale: 0.72, color: f.aura });
-        } else if (jumpEdge && f.jumpCd <= 0 && (f.grounded || f.airJumpsLeft > 0 || (canFly && !f.flying))) {
-          if (!f.grounded && canFly && !f.flying) {
+        } else if (jumpEdge && f.jumpCd <= 0 && (f.grounded || f.airJumpsLeft > 0 || (canFly && !f.flying && f.en >= 12))) {
+          if (!f.grounded && canFly && !f.flying && f.en >= 12) {
+            f.en = Math.max(0, f.en - 4);
             f.flying = true;
             f.vy = Math.min(f.vy, -260);
             f.jumpCd = BASE_CD.jump;
@@ -1921,8 +2032,21 @@
       // Advance Skeleton V2 via RigAdapter (Single Source of Truth)
       const p1Speed = this.p1.state === 'attack' ? od.spd * ((this.p1.attack && this.p1.attack.rate) || 1) : 1;
       const p2Speed = this.p2.state === 'attack' ? od.spd * ((this.p2.attack && this.p2.attack.rate) || 1) : 1;
-      this.Rig.stepPose(this.p1, this.p1.clipId, dt * p1Speed);
-      this.Rig.stepPose(this.p2, this.p2.clipId, dt * p2Speed);
+      const dispatchClipEv = (f, opp) => (ev) => {
+        if (!ev || !ev.type) return;
+        const d = ev.data || {};
+        if (ev.type === 'sfx' && d.name) {
+          this._emit('clipSfx', { name: d.name, side: f.side });
+        } else if (ev.type === 'impulse') {
+          if (Number.isFinite(d.vx) && d.vx !== 0) f.vx = (f.facing || 1) * d.vx;
+          if (Number.isFinite(d.vy) && d.vy !== 0) { f.vy = d.vy; if (d.vy < 0) f.grounded = false; }
+        } else if (ev.type === 'wpnFx') {
+          const W = this.Weapons || AHO.WeaponsV2;
+          if (W && typeof W.handleWpnFx === 'function') W.handleWpnFx(d, f, opp, this);
+        }
+      };
+      this.Rig.stepPose(this.p1, this.p1.clipId, dt * p1Speed, { onEvent: dispatchClipEv(this.p1, this.p2) });
+      this.Rig.stepPose(this.p2, this.p2.clipId, dt * p2Speed, { onEvent: dispatchClipEv(this.p2, this.p1) });
 
       if (!this.finished && !inStruggle) {
         this._checkMeleeContacts();

@@ -78,6 +78,7 @@
         anticipationEnd: clip.phases && clip.phases.anticipationEnd != null ? clip.phases.anticipationEnd : 0.25,
         activeEnd: clip.phases && clip.phases.activeEnd != null ? clip.phases.activeEnd : 0.45
       },
+      meta: clip.meta && typeof clip.meta === 'object' ? Object.assign({}, clip.meta) : null,
       keys: sortedKeys,
       events: Array.isArray(clip.events)
         ? clip.events.slice().sort((a, b) => a.t - b.t)
@@ -157,6 +158,7 @@
       pose.hands.F = (k.hands && k.hands.F) || 'fist';
       pose.hands.B = (k.hands && k.hands.B) || 'fist';
       pose.expr = k.expr || 'calm';
+      pose.spinYaw = Number.isFinite(k.spinYaw) ? k.spinYaw : 0;
       return pose;
     }
 
@@ -215,6 +217,7 @@
     pose.hands.F = (srcHand.hands && srcHand.hands.F) || (k0.hands && k0.hands.F) || 'fist';
     pose.hands.B = (srcHand.hands && srcHand.hands.B) || (k0.hands && k0.hands.B) || 'fist';
     pose.expr = srcHand.expr || k0.expr || 'calm';
+    pose.spinYaw = lerp(Number.isFinite(k0.spinYaw) ? k0.spinYaw : 0, Number.isFinite(k1.spinYaw) ? k1.spinYaw : 0, u);
 
     return pose;
   }
@@ -259,6 +262,7 @@
     dst.hands.F = src.hands.F;
     dst.hands.B = src.hands.B;
     dst.expr = src.expr;
+    dst.spinYaw = Number.isFinite(src.spinYaw) ? src.spinYaw : 0;
     return dst;
   }
 
@@ -283,6 +287,7 @@
     dst.hands.F = u < 0.45 ? fromPose.hands.F : toPose.hands.F;
     dst.hands.B = u < 0.45 ? fromPose.hands.B : toPose.hands.B;
     dst.expr = u < 0.45 ? fromPose.expr : toPose.expr;
+    dst.spinYaw = lerp(Number.isFinite(fromPose.spinYaw) ? fromPose.spinYaw : 0, Number.isFinite(toPose.spinYaw) ? toPose.spinYaw : 0, u);
     return dst;
   }
 
@@ -603,8 +608,14 @@
         if (!_clips[clipOrState.id]) registerClip(clipOrState);
         setPlayerClip(f.animPlayer, clipOrState.id, true);
       }
+      if (AHO.WeaponsV2 && typeof AHO.WeaponsV2.getWeaponLen === 'function') {
+        f.weaponLen = AHO.WeaponsV2.getWeaponLen(f.weapon);
+      }
       const pose = stepPlayer(f.animPlayer, dt, opts);
-      Skel.computeSkeletonV2(f, pose || f.animPlayer.pose, f.skel);
+      const activePose = pose || f.animPlayer.pose;
+      f.spinYaw = (activePose && Number.isFinite(activePose.spinYaw)) ? activePose.spinYaw : 0;
+      Skel.computeSkeletonV2(f, activePose, f.skel);
+      f.skel.spinYaw = f.spinYaw;
       applyRoll(f.skel, getClip(f.animPlayer.clipId), f.animPlayer.t, f.animPlayer);
       return f.skel;
     },
@@ -618,6 +629,7 @@
         duration: clip.duration,
         loop: clip.loop,
         phases: { ...clip.phases },
+        meta: clip.meta ? Object.assign({}, clip.meta) : null,
         events: clip.events.map((e) => (
           e && e.data && typeof e.data === 'object'
             ? { ...e, data: { ...e.data } }

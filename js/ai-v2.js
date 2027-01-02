@@ -111,6 +111,8 @@
     m.guardCd = 0;
     m.retreatTimer = 0;
     m.escapeCd = 0;
+    m.projDodgeCd = 0;
+    m.ultReactCd = 0;
     m.antiAirJumpCd = 0;
     m.rangedCd = 0;
     m.throwCd = 0;
@@ -118,7 +120,7 @@
     m.airShots = 0;
     m.engageTimer = 0;
     m.preferredShift = (rng() - 0.5) * 32;
-    m.desiredAlt = 140 + rng() * 140;
+    m.desiredAlt = 85 + rng() * 95;
     m.replanTimer = 1.0 + rng() * 1.2;
     m.strafeSign = f.side === 'p1' ? 1 : -1;
     m.state = 'idle';
@@ -133,11 +135,14 @@
     return 'recovery';
   }
 
-  function findThreat(f, projectiles) {
+  function findThreat(f, projectiles, rng) {
     if (!Array.isArray(projectiles) || !projectiles.length) return null;
     const fc = centerOf(f);
     const s = f.scale || 1.0;
-    const scanR = 300 + (f.skill || 70) * 1.8;
+    // Revisi #2: jangkauan & jendela reaksi manusiawi agar AI tidak membaca masa depan
+    const scanR = 210 + (f.skill || 70) * 0.95;
+    const reactProb = clamp(0.16 + ((f.skill || 70) / 100) * 0.24, 0.16, 0.40);
+    const rFn = typeof rng === 'function' ? rng : Math.random;
     let best = null;
     let bestScore = Infinity;
 
@@ -154,10 +159,17 @@
       if (pspd < 25) continue;
 
       const dot = (dx * p.vx + dy * p.vy) / (Math.max(1, dist) * pspd);
-      if (dot < 0.52) continue;
+      if (dot < 0.62) continue;
 
       const tHit = dist / pspd;
-      if (tHit > 0.72) continue;
+      if (tHit > 0.30) continue;
+
+      // Kunci keputusan per proyektil sekali saja (tidak re-roll 60x/detik!)
+      if (!p.aiDec) p.aiDec = Object.create(null);
+      if (p.aiDec[f.side] === undefined) {
+        p.aiDec[f.side] = rFn() < reactProb;
+      }
+      if (!p.aiDec[f.side]) continue;
 
       const cx = p.x + p.vx * tHit;
       const cy = p.y + p.vy * tHit;
@@ -244,6 +256,8 @@
     mem.guardCd = Math.max(0, mem.guardCd - d);
     mem.retreatTimer = Math.max(0, mem.retreatTimer - d);
     mem.escapeCd = Math.max(0, mem.escapeCd - d);
+    mem.projDodgeCd = Math.max(0, (mem.projDodgeCd || 0) - d);
+    mem.ultReactCd = Math.max(0, (mem.ultReactCd || 0) - d);
     mem.antiAirJumpCd = Math.max(0, mem.antiAirJumpCd - d);
     mem.rangedCd = Math.max(0, mem.rangedCd - d);
     mem.throwCd = Math.max(0, mem.throwCd - d);
@@ -252,7 +266,7 @@
     if (mem.replanTimer <= 0) {
       mem.replanTimer = 1.1 + rng() * 1.3;
       mem.preferredShift = (rng() - 0.5) * 34;
-      mem.desiredAlt = 135 + rng() * 165;
+      mem.desiredAlt = 85 + rng() * 95;
       if (rng() < 0.35) mem.strafeSign = -mem.strafeSign;
     }
 
@@ -337,7 +351,7 @@
       opp.state === 'held' ||
       opp.tumble
     );
-    const threat = findThreat(f, world && world.projectiles);
+    const threat = mem.projDodgeCd <= 0 ? findThreat(f, world && world.projectiles, rng) : null;
 
     // Continue active guard hold if danger persists
     if (mem.guardHold > 0) {
@@ -365,8 +379,8 @@
     // =========================================================================
     const zones = world && world.sorceryZones;
     if (Array.isArray(zones) && zones.length) {
-      const reactWin = clamp(0.24 + ((f.skill || 70) / 100) * 0.20, 0.24, 0.44);
-      const dodgeProb = clamp(0.32 + ((f.skill || 70) / 100) * 0.38, 0.34, 0.72);
+      const reactWin = clamp(0.14 + ((f.skill || 70) / 100) * 0.14, 0.14, 0.28);
+      const dodgeProb = clamp(0.16 + ((f.skill || 70) / 100) * 0.26, 0.16, 0.42);
       const wantsToAvoid = (z) => {
         if (!z.aiDecision) return rng() < dodgeProb;
         if (z.aiDecision[f.side] === undefined) {
@@ -448,7 +462,7 @@
     // 2. PRIORITY DEFENSE (PROJECTILES & CLOSE MELEE)
     // =========================================================================
     if (threat || (oppCloseThreat && (oppHeavyWindup || oppPhase === 'windup'))) {
-      const imminentProj = Boolean(threat && (threat.isHeavy || threat.tHit < 0.34));
+      const imminentProj = Boolean(threat && threat.tHit < 0.22);
       const imminentMelee = Boolean(oppCloseThreat && (oppHeavyWindup || rng() < reflex * d * 14));
 
       // 2a. Guard / Parry (duelist & high mastery prefer parrying)
@@ -456,7 +470,8 @@
       const guardBias = (isDuelist ? 0.52 : (bruiser ? 0.30 : 0.28)) + (f.mastery || 0) * 0.06;
       if (guardReady && (imminentProj || oppCloseThreat) && rng() < guardBias * d * 20) {
         out.guard = true;
-        mem.guardHold = isDuelist ? 0.28 : 0.22;
+        mem.guardHold = isDuelist ? 0.24 : 0.18;
+        if (threat) mem.projDodgeCd = 1.25 + rng() * 0.45;
         out.state = 'guard';
         mem.state = 'guard';
         return out;
@@ -490,6 +505,7 @@
           out.dash = true;
           out.moveX = Math.cos(out.dashAngle);
           out.moveY = Math.sin(out.dashAngle);
+          if (threat) mem.projDodgeCd = 1.35 + rng() * 0.55;
           out.state = 'dodge';
           mem.state = 'dodge';
           return out;
@@ -497,6 +513,7 @@
         if (threat && !threat.isHeavy && f.grounded && f.jumpCd <= 0 && Math.abs(Math.sin(threat.projAngle)) < 0.45) {
           out.jump = true;
           out.moveX = isMelee ? dirX : (cornered ? dirX * 0.8 : -dirX * 0.35);
+          mem.projDodgeCd = 1.2 + rng() * 0.45;
           out.state = 'dodge';
           mem.state = 'dodge';
           return out;
@@ -514,13 +531,16 @@
         mem.state = 'counter_ult';
         return out;
       }
-      if (f.dashCd <= 0 && f.en >= COSTS.dash) {
-        out.dashAngle = flyer ? (myAlt < 300 ? -Math.PI * 0.42 : Math.PI * 0.35) : (dirX > 0 ? -0.9 : -Math.PI + 0.9);
-        out.dash = true;
-        if (f.grounded) out.jump = true;
-        out.state = 'dodge';
-        mem.state = 'dodge';
-        return out;
+      if (mem.ultReactCd <= 0 && f.dashCd <= 0 && f.en >= COSTS.dash) {
+        mem.ultReactCd = 2.2;
+        if (rng() < 0.42) {
+          out.dashAngle = flyer ? (myAlt < 220 ? -Math.PI * 0.42 : Math.PI * 0.35) : (dirX > 0 ? -0.9 : -Math.PI + 0.9);
+          out.dash = true;
+          if (f.grounded) out.jump = true;
+          out.state = 'dodge';
+          mem.state = 'dodge';
+          return out;
+        }
       }
     }
 
@@ -528,14 +548,15 @@
     // 4. SEEK OWN DROPPED WEAPON
     // =========================================================================
     const dropped = world && world.droppedWeapons;
-    if (f.weaponThrown && Array.isArray(dropped) && dropped.length && !oppCastingUlt) {
+    if ((f.weaponThrown || !f.weapon || f.weapon === 'none') && !f.weaponStolen && Array.isArray(dropped) && dropped.length && !oppCastingUlt) {
       let ownW = null;
       for (let i = 0; i < dropped.length; i++) {
         const dw = dropped[i];
-        if (dw && dw.side === f.side && dw.grounded && dw.canPickup) {
-          ownW = dw;
-          break;
-        }
+        if (!dw || !dw.grounded || !dw.canPickup) continue;
+        const isOwn = dw.side === f.side;
+        const canSteal = !isOwn && dw.weapon !== 'hammer' && Math.abs(dw.x - f.x) <= 340;
+        if (isOwn) { ownW = dw; break; }
+        if (canSteal && !ownW) ownW = dw;
       }
       if (ownW) {
         const dxW = ownW.x - f.x;
@@ -661,18 +682,21 @@
 
     // 7a. True Flight 2D (Andre, Emperor)
     if (flyer) {
-      const wantAirborne = isZoner || !forceEngage || oppAlt > 70 || (isMelee && oppIsZoner && dist > 240);
-      if (wantAirborne && !f.flying && (f.grounded ? (rng() < d * (isZoner ? 5.2 : 3.0) || oppAlt > 75 || (isZoner && absDx < 280)) : true)) {
+      const hasFlyEn = f.en >= (f.flying ? 14 : 26);
+      const wantAirborne = hasFlyEn && (isZoner || !forceEngage || oppAlt > 70 || (isMelee && oppIsZoner && dist > 240));
+      if (!hasFlyEn && f.flying) {
+        out.wantFly = false;
+      } else if (wantAirborne && !f.flying && (f.grounded ? (rng() < d * (isZoner ? 4.2 : 2.6) || oppAlt > 75 || (isZoner && absDx < 260)) : true)) {
         out.wantFly = true;
-      } else if (!wantAirborne && f.flying && opp.grounded && dist < 190 && isMelee) {
+      } else if (!wantAirborne && f.flying && opp.grounded && dist < 210 && (isMelee || enRatio < 0.30)) {
         out.wantFly = false;
       }
 
       if (f.flying || out.wantFly) {
-        const zonerAlt = closeCombatZoner ? 240 : clamp(oppAlt + mem.desiredAlt, 115, 340);
+        const zonerAlt = closeCombatZoner ? 190 : clamp(oppAlt + mem.desiredAlt * 0.85, 85, 225);
         const meleeAlt = forceEngage
-          ? clamp(oppAlt + (heightDiff < -40 ? 80 : 12), 24, 320)
-          : clamp(oppAlt + mem.desiredAlt * 0.72, 70, 300);
+          ? clamp(oppAlt + (heightDiff < -40 ? 60 : 12), 24, 210)
+          : clamp(oppAlt + mem.desiredAlt * 0.65, 55, 195);
         const targetAlt = isZoner ? zonerAlt : meleeAlt;
         const targetY = floorY - targetAlt;
         out.moveY = clamp((targetY - f.y) / 100, -1, 1);
@@ -817,16 +841,19 @@
     if (inMelee && f.basicCd <= 0 && mem.thinkTimer <= 0 && !oppDowned) {
       mem.thinkTimer = isZoner ? (0.34 + rng() * 0.24) : (0.16 + rng() * 0.18);
       const roll = rng();
-      const masterReady = canUseMaster(f) && f.masterCd <= 0 && f.en >= 22 && f.grounded;
+      const masterReady = canUseMaster(f) && f.masterCd <= 0 && f.grounded;
       const spinReady = f.spin_slashCd <= 0 && f.en >= 12 && f.grounded;
+      const isUnarmed = !f.weapon || f.weapon === 'none';
 
-      if (masterReady && (oppVulnerable || roll < 0.14)) {
+      if (masterReady && (oppVulnerable || roll < 0.16)) {
         out.move = 'master';
-      } else if (spinReady && (oppVulnerable || roll < 0.22)) {
+      } else if (isUnarmed && f.grounded && (f.grabCd || 0) <= 0 && absDx < 110 && roll < 0.22) {
+        out.move = 'grab';
+      } else if (spinReady && (oppVulnerable || roll < 0.24)) {
         out.move = 'spin_slash';
-      } else if (f.grounded && absDx < fb.height * 0.88 && f.kickCd <= 0 && roll < (isDuelist ? 0.34 : 0.30)) {
+      } else if (f.grounded && absDx < fb.height * 0.88 && f.kickCd <= 0 && roll < (isDuelist ? 0.36 : 0.32)) {
         out.move = 'kick';
-      } else if (f.grounded && f.jabCd <= 0 && roll < 0.42) {
+      } else if (f.grounded && f.jabCd <= 0 && roll < 0.44) {
         out.move = 'jab';
       } else {
         out.attack = true;
