@@ -22,9 +22,11 @@ const HEADLESS_MODULES = [
   'js/anim-v2.js',
   'js/clips-core-v2.js',
   'js/clips-combat-v2.js',
+  'js/clips-ah1-v2.js',
   'js/roster-v2.js',
   'js/traits-v2.js',
   'js/sorcery-v2.js',
+  'js/weapons-v2.js',
   'js/ai-v2.js',
   'js/engine-v2.js'
 ];
