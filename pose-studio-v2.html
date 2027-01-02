@@ -170,6 +170,8 @@
             <button type="button" class="seg-btn" data-cat="bertahan"><span>Bertahan</span></button>
             <button type="button" class="seg-btn" data-cat="serang"><span>Serang</span></button>
             <button type="button" class="seg-btn" data-cat="lama"><span>Lama</span></button>
+            <button type="button" class="seg-btn" data-cat="ah1_melee"><span>AH1 Dasar</span></button>
+            <button type="button" class="seg-btn" data-cat="ah1_wpn"><span>AH1 Senjata</span></button>
           </div>
           <div class="clip-grid" id="clipSeg"></div>
         </div>
@@ -232,6 +234,7 @@
   <script src="js/sample-clips-v2.js"></script>
   <script src="js/clips-core-v2.js"></script>
   <script src="js/clips-combat-v2.js"></script>
+  <script src="js/clips-ah1-v2.js"></script>
   <script src="js/render-core-v2.js"></script>
   <script src="js/roster-v2.js"></script>
   <script src="js/render-body-v2.js"></script>
@@ -331,6 +334,58 @@
           { id: 'walk_loop', label: 'Walk L' },
           { id: 'crouch_test', label: 'Crouch T' },
           { id: 'kick_snap', label: 'Kick' }
+        ],
+        ah1_melee: [
+          { id: 'jab', label: "Jab" },
+          { id: 'cross', label: "Cross" },
+          { id: 'uppercut', label: "Uppercut" },
+          { id: 'sweep', label: "Sapuan" },
+          { id: 'roundhouse', label: "Roundhouse" },
+          { id: 'superman_punch', label: "Superman Punch" },
+          { id: 'tornado_kick', label: "Tornado Kick" },
+          { id: 'tackle', label: "Tekel" },
+          { id: 'slash_mid', label: "Tebasan" },
+          { id: 'thrust', label: "Tusukan" },
+          { id: 'overhead_cleave', label: "Tebasan Atas" },
+          { id: 'hammer_swing', label: "Ayunan Palu" },
+          { id: 'hammer_slam', label: "Hantaman Palu" },
+          { id: 'body_slam', label: "Body Slam" },
+          { id: 'suplex', label: "Suplex" },
+          { id: 'ground_pound', label: "Ground Pound" },
+          { id: 'hammer_throw', label: "Lempar Kembali" },
+          { id: 'hammer_spin', label: "Sapuan Putar" },
+          { id: 'hammer_quake', label: "Gempa Bumi" },
+          { id: 'hammer_storm', label: "Pusaran Badai" },
+          { id: 'sword_cross', label: "Tebasan Silang" },
+          { id: 'sword_rising', label: "Tebas Naik" },
+          { id: 'sword_iai', label: "Iai Kilat" },
+          { id: 'sword_storm', label: "Badai Seribu Tebas" }
+        ],
+        ah1_wpn: [
+          { id: 'shield_push', label: "Dorong Tameng" },
+          { id: 'shield_edge', label: "Pukul Tepi" },
+          { id: 'shield_bounce', label: "Lempar Pantul" },
+          { id: 'shield_counter', label: "Tangkis-Balas" },
+          { id: 'shield_ricochet', label: "Pantulan Maut" },
+          { id: 'shield_fortress', label: "Terjangan Benteng" },
+          { id: 'dagger_stab', label: "Tikam" },
+          { id: 'dagger_rend', label: "Cabik" },
+          { id: 'dagger_lunge', label: "Terjang" },
+          { id: 'dagger_spin', label: "Putaran Ganda" },
+          { id: 'dagger_shadow', label: "Tarian Bayangan" },
+          { id: 'dagger_frenzy', label: "Amukan Buas" },
+          { id: 'pole_thrust', label: "Tusuk Galah" },
+          { id: 'pole_sweep', label: "Sapu Galah" },
+          { id: 'pole_hook', label: "Kait Tarik" },
+          { id: 'pole_vault', label: "Lompat Galah" },
+          { id: 'pole_windmill', label: "Kincir Maut" },
+          { id: 'pole_dive', label: "Hujaman Langit" },
+          { id: 'thrown_straight', label: "Lempar Lurus" },
+          { id: 'thrown_close', label: "Pukul Dekat" },
+          { id: 'thrown_curve', label: "Lempar Melengkung" },
+          { id: 'thrown_triple', label: "Lempar Tiga" },
+          { id: 'thrown_surround', label: "Kepungan Segala Arah" },
+          { id: 'thrown_chain', label: "Ledakan Berantai" }
         ]
       };
 

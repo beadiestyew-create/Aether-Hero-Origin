@@ -119,7 +119,7 @@
         <button type="button" class="ctrl-btn" data-shadow="on"><span>On</span></button>
       </div>
 
-      <div class="key-hint" id="keyHint">P1: A/D · W/S (fly 2D) · F fly · Q sjump · J atk · E shot/rock · K dash · L guard · U sig · I ult · Z/X/C/V · M sfx</div>
+      <div class="key-hint" id="keyHint">P1: A/D · W/S (fly 2D) · F fly · Q sjump · J atk · E shot/rock · K dash · L guard · U sig · I ult · Z/X/C/V/B/G · M sfx</div>
 
       <button type="button" class="ctrl-btn ctrl-toggle" id="btnCtrlToggle" aria-expanded="true" aria-controls="ctrlBar" title="Lipat / buka panel kontrol"><span>▾ Kontrol</span></button>
     </div>
@@ -147,6 +147,7 @@
   <script src="js/anim-v2.js"></script>
   <script src="js/clips-core-v2.js"></script>
   <script src="js/clips-combat-v2.js"></script>
+  <script src="js/clips-ah1-v2.js"></script>
   <script src="js/roster-v2.js"></script>
   <script src="js/traits-v2.js"></script>
   <script src="js/storage-v2.js"></script>
@@ -158,6 +159,7 @@
   <script src="js/effects-v2.js"></script>
   <script src="js/sorcery-render-v2.js"></script>
   <script src="js/audio-v2.js"></script>
+  <script src="js/weapons-v2.js"></script>
   <script src="js/ai-v2.js"></script>
   <script src="js/engine-v2.js"></script>
   <script>
@@ -251,7 +253,7 @@
       let lastFrameDt = 0;
       let historySaved = false;
 
-      const MOVE_KEYS = { KeyZ: 'jab', KeyX: 'kick', KeyC: 'spin_slash', KeyV: 'salto_flip', KeyB: 'master' };
+      const MOVE_KEYS = { KeyZ: 'jab', KeyX: 'kick', KeyC: 'spin_slash', KeyV: 'salto_flip', KeyB: 'master', KeyG: 'grab' };
       const TRAIL_MAX = 7;
       const TRAIL_COLORS = {
         andre: { core: '#F9C251', edge: '#A855F7', mid: '#F5B841' },
@@ -300,7 +302,8 @@
         tr.hasPrev = false;
       }
 
-      function copyOutfitScratch(dst, src, disarmed) {
+      const ASTRA_WEAPONS = { star_staff: true, scythe: true, cyan_sword: true, crescent_staff: true };
+      function copyOutfitScratch(dst, src, disarmed, heldWeapon) {
         dst.hair = src.hair;
         dst.headgear = src.headgear;
         dst.neckwear = src.neckwear;
@@ -309,7 +312,7 @@
         dst.bottom = src.bottom;
         dst.arms = src.arms;
         dst.legs = src.legs;
-        dst.weapon = disarmed ? 'none' : src.weapon;
+        dst.weapon = disarmed ? 'none' : (ASTRA_WEAPONS[heldWeapon] ? heldWeapon : src.weapon);
         dst.rig = src.rig;
         dst.flight = src.flight;
         return dst;
@@ -627,6 +630,17 @@
         switch (ev.type) {
           case 'swing':
             AudioV2.play('swing');
+            break;
+          case 'clipSfx':
+            if (ev.name) AudioV2.play(ev.name);
+            break;
+          case 'weaponSteal':
+            EffectsV2.spawnText(fx, ev.x, ev.y - 38, 'STEAL!', '#fde047', 18);
+            EffectsV2.spawnRing(fx, ev.x, ev.y, '#fde047', 8, 54, 0.28, 2.2);
+            AudioV2.play('pickup');
+            break;
+          case 'lowEn':
+            EffectsV2.spawnText(fx, ev.x, ev.y - 20, 'LOW EN', '#fb7185', 14);
             break;
           case 'hit':
           case 'crit': {
@@ -1104,10 +1118,9 @@
         if (ui.renderer === 'skinned' && SkinnedV2) {
           const presetKey = f.side === 'p2' ? ui.p2Preset : ui.p1Preset;
           const rawPreset = (OutfitV2 && OutfitV2.presets && OutfitV2.presets[presetKey]) || (OutfitV2 && OutfitV2.presets && OutfitV2.presets.polos);
-          const isDisarmed = Boolean(f.weaponThrown || f.disarmed || f.weapon === 'none' ||
-            (rawPreset && rawPreset.weapon === 'none'));
+          const isDisarmed = Boolean(f.weaponThrown || f.disarmed || !f.weapon || f.weapon === 'none');
           const outfitCfg = rawPreset && typeof rawPreset === 'object'
-            ? copyOutfitScratch(vis.outfitScratch, rawPreset, isDisarmed)
+            ? copyOutfitScratch(vis.outfitScratch, rawPreset, isDisarmed, f.weapon)
             : presetKey;
           const sex = PRESET_SEX[presetKey] || 'male';
           const hoverY = getHoverOffset(f.side);
