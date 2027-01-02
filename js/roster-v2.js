@@ -93,6 +93,17 @@
     return ELEMENT_MAP[k === 'magic' ? 'energy' : k] || ELEMENT_MAP.energy;
   }
 
+  const GADGETS = Object.freeze([
+    Object.freeze({ id: 'tech', name: 'Tech', color: '#38bdf8', sec: '#fef08a', status: 'none' }),
+    Object.freeze({ id: 'webbing', name: 'Webbing', color: '#f8fafc', sec: '#cbd5e1', status: 'none' })
+  ]);
+
+  function hasGadget(heroOrFighter, id) {
+    if (!heroOrFighter || !id) return false;
+    const g = heroOrFighter.gadgets || (heroOrFighter.hero && heroOrFighter.hero.gadgets);
+    return Array.isArray(g) && g.indexOf(id) !== -1;
+  }
+
   const WEAPON_LV_LABELS = Object.freeze(['Pemula', 'Ahli', 'Master']);
   const WEAPON_LV_MUL = Object.freeze([1.00, 1.00, 1.05, 1.10]);
   const WEAPON_LV = Object.freeze([1, 2, 3].map((lv) => Object.freeze({
@@ -220,7 +231,7 @@
       mobility: 'grounded',
       beamOrigin: 'weapon',
       ultBeamOrigin: 'hands',
-      elements: Object.freeze(['telekinesis', 'light']),
+      elements: Object.freeze(['lightning']),
       traits: Object.freeze(['adapt', 'crit']),
       attributes: Object.freeze(['cloak']),
       visuals: Object.freeze(['frost_aura']),
@@ -270,7 +281,7 @@
       jumpPower: 1.24,
       beamOrigin: 'weapon',
       ultBeamOrigin: 'hands',
-      elements: Object.freeze(['energy', 'light']),
+      elements: Object.freeze(['ice']),
       traits: Object.freeze(['crit', 'adapt', 'ui']),
       attributes: Object.freeze(['ribbon']),
       visuals: Object.freeze(['winter_petal']),
@@ -306,24 +317,26 @@
       name: 'Emperor',
       category: 'Custom',
       icon: 'crown',
-      tier: 2,
-      power: 90,
-      speed: 84,
-      energy: 92,
-      skill: 90,
-      mastery: 4,
-      sorcery: 5,
+      // Profil tempur disamakan dengan Iron Man AH1 (visual & skala tetap Emperor).
+      tier: 4,
+      power: 76,
+      speed: 78,
+      energy: 86,
+      skill: 84,
+      mastery: 1,
+      sorcery: 1,
       weapon: 'none',
       weaponLv: 1,
-      archetype: 'brawler',
-      mobility: 'grounded',
-      beamOrigin: 'hands',
-      ultBeamOrigin: 'hands',
-      elements: Object.freeze(['light', 'telekinesis', 'void']),
-      traits: Object.freeze(['armor', 'adapt', 'ui']),
-      attributes: Object.freeze(['armor']),
+      archetype: 'zoner',
+      mobility: 'flight',
+      beamOrigin: 'hand',
+      ultBeamOrigin: 'chest',
+      elements: Object.freeze([]),
+      gadgets: Object.freeze(['tech']),
+      traits: Object.freeze(['armor']),
+      attributes: Object.freeze(['tech_frame']),
       visuals: Object.freeze(['cyan_sovereign']),
-      skillNames: Object.freeze(['TITAH KAISAR', 'SABIT SIANIDIN', 'MAHKOTA BIRU']),
+      skillNames: Object.freeze(['REPULSOR', 'UNIBEAM', 'PROTON CANNON']),
       aura: '#58D8F8',
       color: '#171C2A',
       secondary: '#168BB9',
@@ -361,16 +374,18 @@
       energy: 70,
       skill: 74,
       mastery: 2,
-      sorcery: 2,
+      sorcery: 1,
       weapon: 'none',
       weaponLv: 1,
       archetype: 'brawler',
       mobility: 'grounded',
+      jumpPower: 1.55,
       beamOrigin: 'hands',
       ultBeamOrigin: 'hands',
       // Hitbox mengikuti skala visual rig beast (RIGS.beast.worldScale = 1.24).
       hitScale: 1.24,
-      elements: Object.freeze(['void', 'energy']),
+      elements: Object.freeze([]),
+      gadgets: Object.freeze([]),
       traits: Object.freeze(['berserk', 'armor', 'regen']),
       attributes: Object.freeze(['fur']),
       visuals: Object.freeze(['beast_aura']),
@@ -551,6 +566,7 @@
       weaponMul: weaponLvInfo.mult,
       traits: noPass ? [] : (Array.isArray(src.traits) ? src.traits.slice() : []),
       attributes: noPass ? [] : (Array.isArray(src.attributes) ? src.attributes.slice() : []),
+      gadgets: Array.isArray(src.gadgets) ? src.gadgets.slice() : [],
       equalized: eq,
       equalNoPassives: noPass
     };
@@ -572,7 +588,9 @@
     SORCERY_PATTERNS,
     SORCERY_DIFF_BASE,
     ELEMENTS,
+    GADGETS,
     getElement,
+    hasGadget,
     WEAPON_LV,
     WEAPON_LV_LABELS,
     WEAPON_LV_MUL,

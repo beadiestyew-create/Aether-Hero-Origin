@@ -41,10 +41,11 @@
     wave:        Object.freeze({ id: 'wave',        name: 'Gelombang',   color: '#34d399', sec: '#a7f3d0', core: '#ecfdf5', mid: '#34d399', edge: '#047857', status: 'push' }),
     void:        Object.freeze({ id: 'void',        name: 'Void',        color: '#9d4edd', sec: '#e0aaff', core: '#f5e1ff', mid: '#9333ea', edge: '#1e1b4b', status: 'pull' }),
     cosmic:      Object.freeze({ id: 'cosmic',      name: 'Kosmik',      color: '#f5b841', sec: '#a855f7', core: '#fff7d6', mid: '#f5b841', edge: '#6d28d9', status: 'none' }),
-    telekinesis: Object.freeze({ id: 'telekinesis', name: 'Telekinesis', color: '#f472b6', sec: '#fbcfe8', core: '#fdf2f8', mid: '#f472b6', edge: '#be185d', status: 'pull' })
+    telekinesis: Object.freeze({ id: 'telekinesis', name: 'Telekinesis', color: '#f472b6', sec: '#fbcfe8', core: '#fdf2f8', mid: '#f472b6', edge: '#be185d', status: 'pull' }),
+    tech:        Object.freeze({ id: 'tech',        name: 'Tech',        color: '#38bdf8', sec: '#fef08a', core: '#e0f2fe', mid: '#38bdf8', edge: '#0284c7', status: 'none' })
   });
 
-  const BEAM_ELEMENTS = Object.freeze({ light: true, lightning: true, energy: true, cosmic: true });
+  const BEAM_ELEMENTS = Object.freeze({ light: true, lightning: true, energy: true, cosmic: true, tech: true });
 
   const TELEGRAPH_DUR = Object.freeze({ 1: 0.72, 2: 0.72, 3: 0.60, 4: 0.48, 5: 0.36 });
   const COUNT_RANGE = Object.freeze({
@@ -56,7 +57,7 @@
 
   const RUNE_SIDES = Object.freeze({
     fire: 3, water: 0, ice: 6, lightning: 4, light: 8,
-    shadow: 3, energy: 6, wave: 0, void: 5, cosmic: 5, telekinesis: 6
+    shadow: 3, energy: 6, wave: 0, void: 5, cosmic: 5, telekinesis: 6, tech: 4
   });
 
   const SPELL_NAMES = Object.freeze({
@@ -69,7 +70,8 @@
     energy:    { B1: 'BOLA PLASMA', B2: 'SINAR ENERGI', B3: 'PELURU PLASMA', G1: 'LETUSAN ENERGI', G2: 'GARIS LEDAK', L1: 'NOVA ENERGI', L2: 'HUJAN PLASMA' },
     wave:      { B1: 'BOLA KEJUT', B2: 'RAUNGAN', B3: 'CINCIN KEJUT', G1: 'LEDAKAN LANTAI', G2: 'GEMPA', L1: 'PALU UDARA', L2: 'DENTUM LANGIT' },
     void:      { B1: 'BOLA HAMPA', B2: 'SINAR VOID', B3: 'ORB HAMPA', G1: 'LUBANG HISAP', G2: 'RETAKAN VOID', L1: 'LUBANG HITAM', L2: 'ROBEKAN RUANG' },
-    cosmic:    { B1: 'BINTANG', B2: 'NEBULA', B3: 'GUGUS BINTANG', G1: 'RETAKAN BINTANG', G2: 'CINCIN KOSMIK', L1: 'PLANET', L2: 'HUJAN KOMET' }
+    cosmic:    { B1: 'BINTANG', B2: 'NEBULA', B3: 'GUGUS BINTANG', G1: 'RETAKAN BINTANG', G2: 'CINCIN KOSMIK', L1: 'PLANET', L2: 'HUJAN KOMET' },
+    tech:      { B1: 'PLASMA', B2: 'REPULSOR', B3: 'MISIL MINI', G1: 'RANJAU', G2: 'EMP', L1: 'LASER ORBIT', L2: 'HUJAN RUDAL' }
   });
 
   const FALLBACK_PATTERNS = Object.freeze([
@@ -140,11 +142,34 @@
     if (state.tethers) state.tethers.length = 0;
   }
 
+  function hasGadget(f, id) {
+    if (!f || !id) return false;
+    const g = f.gadgets || (f.hero && f.hero.gadgets);
+    return Array.isArray(g) && g.indexOf(id) !== -1;
+  }
+
+  function isPhysicalLv1(f) {
+    if (!f) return false;
+    return f.id === 'genderuwo' || f.id === 'hulk';
+  }
+
+  function isTechEffectiveLv(elemId, f) {
+    if (elemId === 'tech') return 5;
+    return clamp(Math.round(Number(f && f.sorcery) || 1), 1, 5);
+  }
+
   function pickElement(fighter, seq) {
-    const list = fighter && fighter.hero && Array.isArray(fighter.hero.elements) && fighter.hero.elements.length
+    const lv = clamp(Math.round(Number(fighter && fighter.sorcery) || 1), 1, 5);
+    if (lv <= 1 && hasGadget(fighter, 'tech')) return 'tech';
+    const base = fighter && fighter.hero && Array.isArray(fighter.hero.elements) && fighter.hero.elements.length
       ? fighter.hero.elements
-      : ['energy'];
-    return list[Math.abs(seq | 0) % list.length];
+      : null;
+    if (hasGadget(fighter, 'tech')) {
+      const merged = base ? ['tech'].concat(base) : ['tech'];
+      return merged[Math.abs(seq | 0) % merged.length];
+    }
+    if (base) return base[Math.abs(seq | 0) % base.length];
+    return isPhysicalLv1(fighter) ? 'wave' : 'energy';
   }
 
   function hoverOf(fighter) {
@@ -166,6 +191,11 @@
   function resolveOrigin(f, origType) {
     const Rig = AHO.RigAdapter;
     if (!Rig || !f) return { x: (f && f.x) || 0, y: ((f && f.y) || 900) - 60, angle: 0 };
+    if (origType === 'chest') {
+      // RigAdapter.getAnchor sudah menggeser y sebesar f.hoverY.
+      const ch = Rig.getAnchor(f, 'chest');
+      return { x: ch.x, y: ch.y, angle: f.facing === -1 ? Math.PI : 0 };
+    }
     const pt = Rig.getBeamOrigin(f, origType);
     pt.y -= hoverOf(f);
     return pt;
@@ -173,7 +203,7 @@
 
   function resolveUltOriginType(attacker) {
     const heroOrig = attacker && attacker.hero && (attacker.hero.ultBeamOrigin || attacker.hero.beamOrigin);
-    if (heroOrig === 'eyes' || heroOrig === 'hands' || heroOrig === 'hand') return heroOrig;
+    if (heroOrig === 'eyes' || heroOrig === 'hands' || heroOrig === 'hand' || heroOrig === 'chest') return heroOrig;
     if (heroOrig === 'weapon' && attacker.weapon && attacker.weapon !== 'none' && !attacker.weaponThrown) {
       return 'weapon';
     }
@@ -215,8 +245,9 @@
     return table[clamp(Math.round(Number(lv) || 1), 1, 5)] || [];
   }
 
-  function chooseSigPattern(fighter, rng, opp, excludeGroup, floorY) {
-    const lv = clamp(Math.round(Number(fighter && fighter.sorcery) || 1), 1, 5);
+  function chooseSigPattern(fighter, rng, opp, excludeGroup, floorY, lvOverride) {
+    const rawLv = lvOverride != null ? lvOverride : (hasGadget(fighter, 'tech') ? 5 : Number(fighter && fighter.sorcery));
+    const lv = clamp(Math.round(rawLv || 1), 1, 5);
     const unlocked = getUnlockedPatterns(lv);
     if (!unlocked.length) return null;
     const rFn = typeof rng === 'function' ? rng : Math.random;
@@ -604,7 +635,8 @@
         id: state.seq + '_b1', owner: f.side, elem: elemId, pattern: 'B1', kind, pal,
         color: col, sec, x: org.x, y: org.y, vx: Math.cos(aimA) * spd, vy: Math.sin(aimA) * spd,
         angle: aimA, speed: spd, radius: 17, r: 17, power: 2.6,
-        homing: (elemId === 'void' || elemId === 'cosmic') ? 1.6 : 0,
+        homing: (elemId === 'tech' ? 2.4 : ((elemId === 'void' || elemId === 'cosmic') ? 1.6 : 0)) +
+          ((f.attributes && f.attributes.indexOf('tech_frame') !== -1) ? 1.5 : 0),
         pull: elemId === 'void' ? 240 : 0,
         life: 2.3, maxLife: 2.3, dmg: totalDmg, hasHit: false, tier: 'sig'
       }));
@@ -637,7 +669,7 @@
         left: count, total: count, interval, tickTimer: 0.01,
         dmgEach: totalDmg / count,
         speed: fast ? 800 : 700,
-        homing: (elemId === 'cosmic' || elemId === 'light') ? 1.8 : 0.9,
+        homing: elemId === 'tech' ? 3.2 : ((elemId === 'cosmic' || elemId === 'light') ? 1.8 : 0.9),
         timer: dur
       });
       return { hold: dur, projectiles: spawned, origin: org };
@@ -682,7 +714,7 @@
       const totalDelay = teleDur + 0.10 + 0.19;
       const tx = opp ? leadX(opp, totalDelay, worldW, wallPad + 68) : (f.x + (f.facing || 1) * 280);
       const isBolt = elemId === 'lightning';
-      const isSkyBeam = elemId === 'light';
+      const isSkyBeam = elemId === 'light' || elemId === 'tech';
       pushZone(state, {
         kind: 'L1', ownerSide: f.side, owner: f, elem: elemId, color: col, sec,
         x: tx, y: floorY, r: (isBolt || isSkyBeam) ? 76 : 94, objR: 42,
@@ -723,18 +755,130 @@
     return { hold: 0.2, projectiles: spawned, origin: org };
   }
 
+  function spawnPhysicalQuake(state, f, opp, isUlt, baseDmg, engine) {
+    const fc = centerOf(f);
+    const oc = opp ? centerOf(opp) : fc;
+    const floorY = (AHO.EngineV2 && AHO.EngineV2.FLOOR_Y) || 900;
+    const r = isUlt ? 330 : 215;
+    const col = f.aura || '#22c55e';
+    const label = isUlt ? 'WORLD BREAKER' : 'HANTAMAN TANAH';
+    emit(engine, 'sorcGroundSlam', { x: f.x, y: floorY, scale: isUlt ? 1.85 : 1.35, color: col });
+    emit(engine, 'sorcCrater', { x: f.x, y: floorY, r: isUlt ? 135 : 78, glowColor: col, debris: isUlt ? 16 : 9, dust: isUlt ? 1.6 : 1.1 });
+    emit(engine, 'sorcRing', { x: fc.x, y: fc.y, r0: 18, r1: r, color: col, sec: '#ffffff', lw: isUlt ? 7 : 4.5, life: 0.38 });
+    if (isUlt) {
+      emit(engine, 'sorcRing', { x: fc.x, y: fc.y, r0: 10, r1: r * 0.72, color: '#ffffff', lw: 3.5, life: 0.30 });
+    }
+    emit(engine, 'sorcSpellName', { side: f.side, x: f.x, y: f.y - 156 - hoverOf(f), text: label, color: col, isUlt });
+
+    if (engine && !engine.finished && opp && !opp.dead && Math.hypot(oc.x - fc.x, oc.y - fc.y) <= r + radiusOf(opp)) {
+      const dir = oc.x >= fc.x ? 1 : -1;
+      engine.applyDamage(f, opp, baseDmg * (isUlt ? 0.80 : 0.95), {
+        tier: isUlt ? 'ult' : 'sig',
+        elem: 'wave',
+        isMelee: true,
+        isHeavy: isUlt,
+        kbX: dir * (isUlt ? 860 : 560),
+        kbY: isUlt ? -480 : -260,
+        hitstop: isUlt ? 0.085 : 0.05,
+        breakFlight: isUlt ? 1.5 : 0.9,
+        guardMulOverride: GUARD_BEAM_MUL,
+        unparryable: true,
+        fromX: fc.x
+      });
+    }
+
+    // Lempar serpihan batu anti-air agar tetap mengenai lawan yang meloncat/jauh
+    const rocks = isUlt ? 5 : 2;
+    const each = (baseDmg * (isUlt ? 0.35 : 0.25)) / rocks;
+    const dir = opp ? (opp.x >= f.x ? 1 : -1) : (f.facing || 1);
+    const spd = isUlt ? 720 : 620;
+    const spawned = [];
+    for (let i = 0; i < rocks; i++) {
+      const a = opp && !opp.dead
+        ? Math.atan2(oc.y - (floorY - 30), oc.x - f.x) + (i - (rocks - 1) * 0.5) * 0.18
+        : (dir === 1 ? -0.45 : Math.PI + 0.45) + (i - (rocks - 1) * 0.5) * 0.20;
+      state.seq += 1;
+      spawned.push(pushProj(state, {
+        id: state.seq + '_qr', owner: f.side, elem: 'wave', pattern: 'B1', weaponType: 'rock',
+        pal: ELEMENT_PALETTES.wave, color: '#64748b', sec: '#cbd5e1',
+        x: f.x + dir * 24, y: floorY - 26,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, angle: a, speed: spd,
+        radius: isUlt ? 16 : 12, r: isUlt ? 16 : 12, power: isUlt ? 3 : 2,
+        gravity: 520, life: 2.0, maxLife: 2.0, dmg: each, hasHit: false,
+        tier: isUlt ? 'ult' : 'sig', kbBase: isUlt ? 380 : 240, breakFlight: isUlt ? 0.8 : 0.4
+      }));
+    }
+    return { elem: 'wave', pal: ELEMENT_PALETTES.wave, pattern: isUlt ? 'WORLD_BREAKER' : 'QUAKE', origin: fc, label, hold: isUlt ? 0.48 : 0.32, isBeam: false, projectiles: spawned };
+  }
+
+  function spawnRockThrow(state, attacker, target, opts, engine) {
+    if (!state || !attacker) return null;
+    const o = opts || {};
+    const org = resolveOrigin(attacker, 'hands');
+    const spd = 680;
+    const aim = Number.isFinite(o.aimAngle) ? o.aimAngle : leadAngle(attacker, target, org, spd);
+    const s = attacker.scale || 1;
+    const floorY = (AHO.EngineV2 && AHO.EngineV2.FLOOR_Y) || 900;
+    if (attacker.grounded) {
+      emit(engine, 'sorcCrater', { x: attacker.x + attacker.facing * 26, y: floorY, r: 28, debris: 5, dust: 0.65 });
+    }
+    emit(engine, 'sorcRing', { x: org.x, y: org.y, r0: 4, r1: 28, color: '#cbd5e1', lw: 2, life: 0.16 });
+    state.seq += 1;
+    const p = pushProj(state, {
+      id: state.seq + '_rock', owner: attacker.side, elem: 'wave', pattern: 'B1', weaponType: 'rock',
+      pal: ELEMENT_PALETTES.wave, color: '#64748b', sec: '#cbd5e1',
+      x: org.x, y: org.y, vx: Math.cos(aim) * spd, vy: Math.sin(aim) * spd, angle: aim, speed: spd,
+      radius: 14 * s, r: 14 * s, power: 1.6, gravity: 560, life: 2.1, maxLife: 2.1,
+      dmg: (attacker.baseAtk || 450) * 0.78, hasHit: false, tier: 'basic', kbBase: 280, breakFlight: 0.5
+    });
+    return { elem: 'wave', origin: org, projectile: p };
+  }
+
+  function spawnBasicRanged(state, attacker, target, opts, engine) {
+    if (!state || !attacker) return null;
+    const o = opts || {};
+    state.seq += 1;
+    const elem = o.elem || pickElement(attacker, state.seq);
+    const pal = getElementPalette(elem);
+    const isTech = elem === 'tech';
+    const origType = (attacker.hero && attacker.hero.beamOrigin) || (isTech ? 'hand' : 'weapon');
+    const org = resolveOrigin(attacker, origType);
+    const spd = isTech ? 820 : 740;
+    let aim = Number.isFinite(o.aimAngle) ? o.aimAngle : leadAngle(attacker, target, org, spd);
+    if ((attacker.blindTimer || 0) > 0) aim += (Math.random() - 0.5) * 0.48;
+    const col = isTech ? '#38bdf8' : pal.mid;
+    const sec = isTech ? '#fef08a' : pal.sec;
+    emit(engine, 'sorcRing', { x: org.x, y: org.y, r0: 4, r1: 24, color: col, sec, lw: 2, life: 0.14 });
+    const p = pushProj(state, {
+      id: state.seq + '_br', owner: attacker.side, elem, pattern: 'B1', pal,
+      color: col, sec, x: org.x, y: org.y,
+      vx: Math.cos(aim) * spd, vy: Math.sin(aim) * spd, angle: aim, speed: spd,
+      radius: isTech ? 10 : 11, r: isTech ? 10 : 11, power: 1.2,
+      homing: isTech ? 1.4 : 0, life: 1.85, maxLife: 1.85,
+      dmg: (attacker.baseAtk || 400) * 0.64, hasHit: false, tier: 'basic'
+    });
+    return { elem, pal, origin: org, projectile: p };
+  }
+
   function spawnSig(state, attacker, target, opts, engine) {
     const o = opts || {};
     const Roster = AHO.RosterV2;
     const floorY = (AHO.EngineV2 && AHO.EngineV2.FLOOR_Y) || 900;
     const rng = typeof o.rng === 'function' ? o.rng : Math.random;
-    const lv = clamp(Math.round(Number(attacker && attacker.sorcery) || 1), 1, 5);
-    if (lv <= 1 && !o.pattern) return null;
+    const rawLv = clamp(Math.round(Number(attacker && attacker.sorcery) || 1), 1, 5);
+    const totalBase = calcSorceryDamage(attacker, target, 1.48, Roster);
+
+    // Genderuwo / Hulk: jurus fisik gempa Lv I
+    if (isPhysicalLv1(attacker) && rawLv <= 1 && !o.pattern) {
+      return spawnPhysicalQuake(state, attacker, target, false, totalBase, engine);
+    }
 
     state.seq += 1;
     const elem = o.elem || pickElement(attacker, state.seq);
+    const lv = isTechEffectiveLv(elem, attacker);
+    if (lv <= 1 && !o.pattern) return null;
+
     const pal = getElementPalette(elem);
-    const totalBase = calcSorceryDamage(attacker, target, 1.48, Roster);
     const origType = (attacker.hero && attacker.hero.beamOrigin) || 'weapon';
     const origin = resolveOrigin(attacker, origType);
 
@@ -758,7 +902,7 @@
     const unlocked = getUnlockedPatterns(lv);
     let pat1 = (o.pattern && (unlocked.indexOf(o.pattern) !== -1 || o.force))
       ? o.pattern
-      : chooseSigPattern(attacker, rng, target, null, floorY);
+      : chooseSigPattern(attacker, rng, target, null, floorY, lv);
     if (!pat1) return null;
     if (!o.pattern) pat1 = revalidatePattern(pat1, attacker, target, lv, floorY, rng);
     attacker.lastSorceryPattern = pat1;
@@ -767,7 +911,7 @@
     // Dual Source Lv V (45% chance, beda kelompok sumber B/G/L)
     let pat2 = null;
     if (lv >= 5 && !o.pattern && rng() < 0.45) {
-      pat2 = chooseSigPattern(attacker, rng, target, sourceGroup(pat1), floorY);
+      pat2 = chooseSigPattern(attacker, rng, target, sourceGroup(pat1), floorY, lv);
       if (pat2 === pat1) pat2 = null;
     }
 
@@ -829,9 +973,28 @@
     const label = (names && names[2]) || (pal.name.toUpperCase() + ' ULTIMATE!');
     emit(engine, 'sorcSpellName', { side: attacker.side, x: attacker.x, y: attacker.y - 160 - hoverOf(attacker), text: label, color: pal.sec, isUlt: true });
 
+    if (isPhysicalLv1(attacker) && clamp(Number(attacker && attacker.sorcery) || 1, 1, 5) <= 1 && !o.elem) {
+      return spawnPhysicalQuake(state, attacker, target, true, baseDmg, engine);
+    }
+
     if (BEAM_ELEMENTS[elem]) {
       const res = spawnUltBeam(state, attacker, target, { elem });
-      if (elem === 'cosmic') {
+      if (elem === 'tech') {
+        res.beam.width = 44;
+        res.beam.dmg = baseDmg * 0.65;
+        const each = (baseDmg * 0.45) / 4;
+        for (let i = 0; i < 4; i++) {
+          const a = res.beam.angle + (i - 1.5) * 0.24;
+          state.seq += 1;
+          pushProj(state, {
+            id: state.seq + '_tm', owner: attacker.side, elem: 'tech', pattern: 'B1', pal,
+            color: '#f97316', sec: '#fef08a', x: origin.x, y: origin.y,
+            vx: Math.cos(a) * 640, vy: Math.sin(a) * 640, angle: a, speed: 640,
+            radius: 9, r: 9, power: 2.2, homing: 3.8, life: 2.4, maxLife: 2.4,
+            delay: i * 0.06, dmg: each, hasHit: false, tier: 'ult', breakFlight: 0.7
+          });
+        }
+      } else if (elem === 'cosmic') {
         const each = (baseDmg * 0.42) / 6;
         for (let i = 0; i < 6; i++) {
           const a = res.beam.angle + (i / 6) * Math.PI * 2;
@@ -1423,7 +1586,8 @@
           const isHeavy = pr.tier === 'ult' || pr.pattern === 'L1' || Boolean(pr.bigBoom);
           const prRes = engine.applyDamage(attacker, target, pr.dmg * elemDmgMul(pr.elem), {
             tier: pr.tier || 'sig', isHeavy, isMelee: false, elem: pr.elem,
-            kbBase: elemKbBase(pr.elem, isHeavy),
+            kbBase: pr.kbBase || elemKbBase(pr.elem, isHeavy),
+            breakFlight: pr.breakFlight || (pr.tier === 'ult' ? 1.2 : 0),
             guardMulOverride: GUARD_BEAM_MUL, unparryable: true, fromX: pr.x
           });
           if (prRes && prRes.hit) applyElemHitEffect(attacker, target, pr.elem);
@@ -1482,7 +1646,7 @@
           b.hitDone = true;
           const bRes = engine.applyDamage(attacker, target, b.dmg * elemDmgMul(b.elem), {
             tier: 'ult', isHeavy: true, isMelee: false, elem: b.elem,
-            kbBase: elemKbBase(b.elem, true), guardMulOverride: GUARD_BEAM_MUL,
+            kbBase: elemKbBase(b.elem, true), breakFlight: 1.35, guardMulOverride: GUARD_BEAM_MUL,
             unparryable: true, noDodge: true, fromX: b.x
           });
           if (bRes && bRes.hit) applyElemHitEffect(attacker, target, b.elem);
@@ -1516,6 +1680,12 @@
     chooseSigPattern,
     revalidatePattern,
     calcSorceryDamage,
+    hasGadget,
+    isPhysicalLv1,
+    isTechEffectiveLv,
+    spawnPhysicalQuake,
+    spawnBasicRanged,
+    spawnRockThrow,
     spawnSig,
     spawnUlt,
     spawnUltBeam,

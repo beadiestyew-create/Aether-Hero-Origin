@@ -36,6 +36,8 @@
     basic: 0.42,
     dash: 0.92,
     jump: 0.16,
+    superJump: 1.85,
+    throw: 2.0,
     parry: 1.55
   });
 
@@ -196,7 +198,12 @@
   }
 
   function emptyInput() {
-    return { moveX: 0, jump: false, crouch: false, guard: false, attack: false, dash: false, sig: false, ult: false, move: null };
+    return {
+      moveX: 0, moveY: 0, jump: false, superJump: false, crouch: false,
+      guard: false, attack: false, ranged: false, throwRock: false,
+      dash: false, dashAngle: null, wantFly: null,
+      sig: false, ult: false, move: null, aimAngle: null
+    };
   }
 
   function makeFighter(side, hero, stats, startX, facing, controlMode, Rig) {
@@ -248,6 +255,7 @@
       spdRatio: 1.0,
       traits: stats.traits.slice(),
       attributes: stats.attributes.slice(),
+      gadgets: Array.isArray(stats.gadgets) ? stats.gadgets.slice() : [],
       maxHp: stats.maxHp,
       hp: stats.maxHp,
       baseAtk: stats.atk,
@@ -262,6 +270,8 @@
       vy: 0,
       facing,
       grounded: true,
+      flying: false,
+      flightLockTimer: 0,
       airJumpsLeft: hero.mobility === 'flight' ? 2 : 1,
       // Combat state
       control: controlMode === 'human' ? 'human' : 'ai',
@@ -278,6 +288,9 @@
       dashTimer: 0,
       dashCd: 0,
       jumpCd: 0,
+      superJumpCd: 0,
+      throwCd: 0,
+      rangedCd: 0,
       basicCd: 0,
       sigCd: 0,
       ultCd: 0,
@@ -327,6 +340,9 @@
       prevDashDown: false,
       prevSigDown: false,
       prevUltDown: false,
+      prevSuperJumpDown: false,
+      prevRangedDown: false,
+      prevThrowDown: false,
       // RigAdapter containers
       animPlayer: null,
       skel: null,
@@ -392,6 +408,7 @@
       this.finishReason = null; // 'ko' | 'timeout'
       this.winner = null; // 'p1' | 'p2' | 'draw'
       this.Sorcery = AHO.SorceryV2 || null;
+      this.Ai = AHO.AiV2 || null;
       this.sorceryState = this.Sorcery ? this.Sorcery.createState() : null;
       this.droppedWeapons = [];
       this.eventQueue = [];
@@ -428,13 +445,20 @@
       const f = side === 'p1' ? this.p1 : this.p2;
       if (!f || !inputObj) return;
       f.input.moveX = clamp(safeNum(inputObj.moveX, 0), -1, 1);
+      f.input.moveY = clamp(safeNum(inputObj.moveY, 0), -1, 1);
       f.input.jump = Boolean(inputObj.jump);
+      f.input.superJump = Boolean(inputObj.superJump);
       f.input.crouch = Boolean(inputObj.crouch);
       f.input.guard = Boolean(inputObj.guard);
       f.input.attack = Boolean(inputObj.attack);
+      f.input.ranged = Boolean(inputObj.ranged);
+      f.input.throwRock = Boolean(inputObj.throwRock);
       f.input.dash = Boolean(inputObj.dash);
+      f.input.dashAngle = Number.isFinite(inputObj.dashAngle) ? inputObj.dashAngle : null;
+      f.input.wantFly = typeof inputObj.wantFly === 'boolean' ? inputObj.wantFly : null;
       f.input.sig = Boolean(inputObj.sig);
       f.input.ult = Boolean(inputObj.ult);
+      f.input.aimAngle = Number.isFinite(inputObj.aimAngle) ? inputObj.aimAngle : null;
       f.input.move = MOVES[inputObj.move] ? inputObj.move : null;
     }
 
@@ -655,7 +679,7 @@
       }
     }
 
-    _startDash(f, dir, od) {
+    _startDash(f, dir, od, dashAngle) {
       if (f.dashCd > 0 || f.en < COSTS.dash) return false;
       f.en = Math.max(0, f.en - COSTS.dash);
       f.dashCd = Math.max(0.32, BASE_CD.dash / od.cd);
@@ -663,13 +687,56 @@
       f.state = 'dash';
       f.guarding = false;
       f.attack = null;
-      const d = dir === 0 ? f.facing : (dir > 0 ? 1 : -1);
+      const spd = this._runSpeed(f, od) * 1.48;
+      let d = dir === 0 ? f.facing : (dir > 0 ? 1 : -1);
+      if (Number.isFinite(dashAngle)) {
+        const cx = Math.cos(dashAngle);
+        const sy = Math.sin(dashAngle);
+        if (Math.abs(cx) > 0.08) d = cx >= 0 ? 1 : -1;
+        f.vx = cx * spd;
+        if (f.flying || !f.grounded || sy < -0.25) {
+          f.vy = sy * spd * 0.86;
+          if (sy < -0.25) f.grounded = false;
+        }
+      } else {
+        f.vx = d * spd;
+      }
       f.facing = d;
-      f.vx = d * this._runSpeed(f, od) * 1.48;
       this._setClip(f, dashClip(f));
       const dc = this.Rig.getAnchor(f, 'center');
       this._emit('dash', { side: f.side, x: dc.x, y: dc.y, dir: d, color: f.aura, snapshot: this.Rig.getSnapshotPose(f) });
       return true;
+    }
+
+    _doBasicRanged(f, opp, od, aimAngle) {
+      if (!this.Sorcery || !this.sorceryState || typeof this.Sorcery.spawnBasicRanged !== 'function') return false;
+      if (f.basicCd > 0 || f.rangedCd > 0) return false;
+      f.basicCd = Math.max(0.18, (BASE_CD.basic * (f.archetype === 'zoner' ? 0.98 : 1.18)) / od.cd);
+      f.rangedCd = f.archetype === 'zoner' ? 0.24 : 0.42;
+      f.en = Math.min(f.maxEn, f.en + EN_GAIN.swing * 0.65);
+      f.facing = opp.x >= f.x ? 1 : -1;
+      f.guarding = false;
+      this._setClip(f, 'cast_sig');
+      const res = this.Sorcery.spawnBasicRanged(this.sorceryState, f, opp, { aimAngle }, this);
+      if (res) {
+        this._emit('swing', { side: f.side, clipId: 'cast_sig', step: 0, x: res.origin.x, y: res.origin.y });
+      }
+      return Boolean(res);
+    }
+
+    _doRockThrow(f, opp, od, aimAngle) {
+      if (!this.Sorcery || !this.sorceryState || typeof this.Sorcery.spawnRockThrow !== 'function') return false;
+      if (f.basicCd > 0 || f.throwCd > 0) return false;
+      f.basicCd = Math.max(0.28, (BASE_CD.basic * 1.1) / od.cd);
+      f.throwCd = Math.max(1.1, BASE_CD.throw / od.cd);
+      f.facing = opp.x >= f.x ? 1 : -1;
+      f.guarding = false;
+      this._setClip(f, 'unarmed_2');
+      const res = this.Sorcery.spawnRockThrow(this.sorceryState, f, opp, { aimAngle }, this);
+      if (res) {
+        this._emit('swing', { side: f.side, clipId: 'unarmed_2', step: 1, x: res.origin.x, y: res.origin.y });
+      }
+      return Boolean(res);
     }
 
     _dropWeapon(f) {
@@ -800,8 +867,9 @@
       const o = opts || {};
       if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun' || f.state === 'getup' || f.state === 'cast' || f.state === 'stun' || f.state === 'held') return null;
       if (!o.force && (f.sigCd > 0 || f.en < this.Sorcery.SIG_COST)) return null;
-      const chosenPattern = o.pattern || this.Sorcery.chooseSigPattern(f, this.rng, opp, null, FLOOR_Y);
-      if (!chosenPattern) return null;
+      const isPhys = typeof this.Sorcery.isPhysicalLv1 === 'function' && this.Sorcery.isPhysicalLv1(f) && (f.sorcery || 1) <= 1;
+      const chosenPattern = o.pattern || (isPhys ? null : this.Sorcery.chooseSigPattern(f, this.rng, opp, null, FLOOR_Y));
+      if (!chosenPattern && !isPhys) return null;
       const chosenElem = o.elem || this.Sorcery.pickElement(f, (this.sorceryState.seq || 0) + 1);
       const od = getOverdrive(this.time);
       const timing = this._castTiming('cast_sig', 0.42, 0.30);
@@ -848,8 +916,10 @@
       f.facing = opp.x >= f.x ? 1 : -1;
       f.pendingCast = { kind: 'ult', timer: timing.delay, elem: chosenElem };
       this._setClip(f, 'cast_ult');
-      const org = this.Rig.getBeamOrigin(f, (f.hero && (f.hero.ultBeamOrigin || f.hero.beamOrigin)) || 'hands');
-      this._emit('sorcCastStart', { side: f.side, x: org.x, y: org.y - (f.hoverY || 0), elem: chosenElem, tier: 'ult' });
+      const origType = (f.hero && (f.hero.ultBeamOrigin || f.hero.beamOrigin)) || 'hands';
+      const org = origType === 'chest' ? this.Rig.getAnchor(f, 'chest') : this.Rig.getBeamOrigin(f, origType);
+      const oy = origType === 'chest' ? org.y : (org.y - (f.hoverY || 0));
+      this._emit('sorcCastStart', { side: f.side, x: org.x, y: oy, elem: chosenElem, tier: 'ult' });
       return { queued: true, kind: 'ult', elem: chosenElem, delay: timing.delay };
     }
 
@@ -865,6 +935,8 @@
         return;
       }
       this._cancelCast(f);
+      f.flying = false;
+      f.flightLockTimer = Math.max(f.flightLockTimer || 0, 0.9);
       f.state = 'knockdown';
       f.attack = null;
       f.guarding = false;
@@ -1087,8 +1159,13 @@
       const pushSign = attX <= target.x ? 1 : -1;
       const kbBase = o.kbBase || Math.round(feel.kb * (isCrit ? 1.18 : 1));
       const kbMul = guardMul < 1 ? 0.45 : 1.0;
-      const kbX = pushSign * kbBase * kbMul;
-      const kbY = (isHeavy && cleanHit) ? -290 : 0;
+      const kbX = Number.isFinite(o.kbX) ? o.kbX * kbMul : (pushSign * kbBase * kbMul);
+      const kbY = Number.isFinite(o.kbY) ? (cleanHit ? o.kbY : 0) : ((isHeavy && cleanHit) ? -290 : 0);
+
+      if (cleanHit && o.breakFlight > 0) {
+        target.flying = false;
+        target.flightLockTimer = Math.max(target.flightLockTimer || 0, o.breakFlight);
+      }
 
       if (cleanHit) {
         if (isHeavy) {
@@ -1255,6 +1332,20 @@
     }
 
     _computeAiInput(f, opp, dt) {
+      const aiMod = this.Ai || AHO.AiV2;
+      if (aiMod && typeof aiMod.decide === 'function') {
+        const world = {
+          w: WORLD_W,
+          h: WORLD_H,
+          floorY: FLOOR_Y,
+          time: this.time,
+          finished: this.finished,
+          projectiles: this.sorceryState ? this.sorceryState.projectiles : [],
+          sorceryZones: this.sorceryState ? this.sorceryState.zones : [],
+          droppedWeapons: this.droppedWeapons
+        };
+        return aiMod.decide(f, opp, world, dt, this.rng);
+      }
       const out = emptyInput();
       if (f.dead || opp.dead || this.finished) return out;
 
@@ -1427,6 +1518,10 @@
       f.parryT = Math.max(0, f.parryT - dt);
       f.dashCd = Math.max(0, f.dashCd - dt);
       f.jumpCd = Math.max(0, f.jumpCd - dt);
+      f.superJumpCd = Math.max(0, (f.superJumpCd || 0) - dt);
+      f.throwCd = Math.max(0, (f.throwCd || 0) - dt);
+      f.rangedCd = Math.max(0, (f.rangedCd || 0) - dt);
+      f.flightLockTimer = Math.max(0, (f.flightLockTimer || 0) - dt);
       f.basicCd = Math.max(0, f.basicCd - dt);
       f.sigCd = Math.max(0, f.sigCd - dt);
       f.ultCd = Math.max(0, f.ultCd - dt);
@@ -1477,11 +1572,17 @@
       const dashEdge = inp.dash && (f.control === 'ai' || !f.prevDashDown);
       const sigEdge = inp.sig && (f.control === 'ai' || !f.prevSigDown);
       const ultEdge = inp.ult && (f.control === 'ai' || !f.prevUltDown);
+      const superJumpEdge = Boolean(inp.superJump) && (f.control === 'ai' || !f.prevSuperJumpDown);
+      const rangedEdge = Boolean(inp.ranged) && (f.control === 'ai' || !f.prevRangedDown);
+      const throwEdge = Boolean(inp.throwRock) && (f.control === 'ai' || !f.prevThrowDown);
       f.prevAttackDown = inp.attack;
       f.prevJumpDown = inp.jump;
       f.prevDashDown = inp.dash;
       f.prevSigDown = inp.sig;
       f.prevUltDown = inp.ult;
+      f.prevSuperJumpDown = Boolean(inp.superJump);
+      f.prevRangedDown = Boolean(inp.ranged);
+      f.prevThrowDown = Boolean(inp.throwRock);
       // Move manusia/AI bersifat sekali pakai.
       if (inp.move) {
         this._startMove(f, inp.move, od);
@@ -1553,6 +1654,7 @@
         }
       } else if (f.state === 'cast') {
         f.vx *= Math.pow(0.04, dt);
+        if (f.flying) f.vy *= Math.pow(0.05, dt);
         if (f.pendingCast) {
           f.facing = toOpp;
           f.pendingCast.timer -= dt;
@@ -1596,6 +1698,7 @@
         const atk = f.attack;
         atk.elapsed += dt * od.spd * (atk.rate || 1);
         f.vx *= Math.pow(0.08, dt);
+        if (f.flying) f.vy *= Math.pow(0.05, dt);
         this._setClip(f, atk.clipId);
 
         if (attackEdge && atk.step < f.clips.combo.length - 1) {
@@ -1611,30 +1714,85 @@
           this._setClip(f, idleClip(f));
         }
       } else {
-        // Neutral / Walk / Run / Crouch / Guard
+        // Neutral / Walk / Run / Crouch / Guard / True Flight 2D
         f.facing = toOpp;
-        f.guarding = Boolean(inp.guard && f.grounded);
+        const canFly = (f.mobility === 'flight' || f.flight) && (f.flightLockTimer || 0) <= 0;
+        if (canFly) {
+          if (inp.wantFly === true && !f.flying) {
+            f.flying = true;
+            f.grounded = false;
+            f.vy = Math.min(f.vy, -240);
+          } else if (inp.wantFly === false && f.flying) {
+            f.flying = false;
+          }
+        } else if (f.flying) {
+          f.flying = false;
+        }
+        f.guarding = Boolean(inp.guard && (f.grounded || f.flying));
+
+        // 80% melee brake saat AI vs AI & lawan sedang mengayun (memicu parry/clash)
+        const oppSwinging = opp.state === 'attack' && opp.attack && opp.attack.elapsed <= opp.attack.hitOff;
+        const aiBrake = f.control === 'ai' && opp.control === 'ai' && oppSwinging && this.rng() < 0.8;
 
         if (ultEdge && this.triggerUlt(f.side)) {
-          // fired ult beam
+          // fired ult
         } else if (sigEdge && this.triggerSig(f.side)) {
-          // fired signature sorcery
-        } else if (dashEdge && this._startDash(f, inp.moveX, od)) {
+          // fired signature
+        } else if (dashEdge && this._startDash(f, inp.moveX, od, inp.dashAngle)) {
           // started dash
+        } else if (throwEdge && this._doRockThrow(f, opp, od, inp.aimAngle)) {
+          // threw anti-air boulder
+        } else if (rangedEdge && this._doBasicRanged(f, opp, od, inp.aimAngle)) {
+          // fired basic ranged / repulsor
         } else if (attackEdge && f.basicCd <= 0) {
-          this._startAttack(f, f.comboStep, od);
-        } else if (jumpEdge && f.jumpCd <= 0 && (f.grounded || f.airJumpsLeft > 0)) {
-          if (!f.grounded) f.airJumpsLeft -= 1;
-          f.vy = -this._jumpVel(f);
+          if (aiBrake) {
+            f.basicCd = Math.max(f.basicCd, 0.09);
+          } else {
+            this._startAttack(f, f.comboStep, od);
+          }
+        } else if (superJumpEdge && f.grounded && f.superJumpCd <= 0) {
+          const jv = clamp(990 * Math.pow(f.jumpPower || 1, 0.78), 960, 1440);
+          f.vy = -jv;
+          f.vx += (inp.moveX || f.facing) * 200;
           f.grounded = false;
+          f.superJumpCd = BASE_CD.superJump;
           f.jumpCd = BASE_CD.jump;
           f.guarding = false;
           f.state = 'neutral';
           this._setClip(f, 'jump_air');
+          this._emit('sorcGroundSlam', { x: f.x, y: FLOOR_Y, scale: 0.72, color: f.aura });
+        } else if (jumpEdge && f.jumpCd <= 0 && (f.grounded || f.airJumpsLeft > 0 || (canFly && !f.flying))) {
+          if (!f.grounded && canFly && !f.flying) {
+            f.flying = true;
+            f.vy = Math.min(f.vy, -260);
+            f.jumpCd = BASE_CD.jump;
+            this._setClip(f, 'float_idle');
+          } else {
+            if (!f.grounded) f.airJumpsLeft -= 1;
+            f.vy = -this._jumpVel(f);
+            f.grounded = false;
+            f.jumpCd = BASE_CD.jump;
+            f.guarding = false;
+            f.state = 'neutral';
+            this._setClip(f, 'jump_air');
+          }
         } else if (f.guarding) {
           f.state = 'guard';
           f.vx *= Math.pow(0.05, dt);
+          if (f.flying) f.vy *= Math.pow(0.05, dt);
           this._setClip(f, 'guard_hold');
+        } else if (f.flying) {
+          const flySpd = this._runSpeed(f, od) * 0.92;
+          const mx = Math.abs(inp.moveX) > 0.06 ? inp.moveX : 0;
+          const my = Math.abs(inp.moveY || 0) > 0.06 ? inp.moveY : 0;
+          const mag = Math.hypot(mx, my);
+          const nx = mag > 1 ? mx / mag : mx;
+          const ny = mag > 1 ? my / mag : my;
+          const k = 1 - Math.exp(-10 * dt);
+          f.vx += (nx * flySpd - f.vx) * k;
+          f.vy += (ny * flySpd - f.vy) * k;
+          f.state = mag > 0.2 ? 'run' : 'neutral';
+          this._setClip(f, Math.hypot(f.vx, f.vy) > flySpd * 0.55 ? 'fly_dash' : 'float_idle');
         } else if (inp.crouch && f.grounded) {
           f.state = 'crouch';
           f.vx *= Math.pow(0.06, dt);
@@ -1659,8 +1817,8 @@
         }
       }
 
-      // Asymmetric gravity & integration
-      if (!f.grounded) {
+      // Asymmetric gravity & integration (disabled during active 2D flight)
+      if (!f.grounded && !f.flying) {
         const g = f.vy < 0 ? GRAVITY_UP : (f.tumble ? GRAVITY_TUMBLE_DOWN : GRAVITY_DOWN);
         f.vy += g * dt;
       }
@@ -1677,13 +1835,15 @@
         if (f.vx > 0) f.vx = 0;
       }
 
-      if (f.y < CEIL_Y) {
-        f.y = CEIL_Y;
+      const minY = f.flying ? (CEIL_Y + 95) : CEIL_Y;
+      if (f.y < minY) {
+        f.y = minY;
         if (f.vy < 0) f.vy = 0;
       }
       if (f.y >= FLOOR_Y) {
         f.y = FLOOR_Y;
         if (f.vy > 0) f.vy = 0;
+        f.flying = false;
         if (!f.grounded) {
           f.grounded = true;
           f.airJumpsLeft = f.mobility === 'flight' ? 2 : 1;
@@ -1788,6 +1948,7 @@
         x: Math.round(f.x * 10) / 10,
         y: Math.round(f.y * 10) / 10,
         hoverY: Math.round((f.hoverY || 0) * 10) / 10,
+        flying: Boolean(f.flying),
         facing: f.facing,
         state: f.state,
         clipId: f.clipId,

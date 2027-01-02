@@ -1702,6 +1702,20 @@
         tracePoly(ctx, r * 1.18, 6, 0, false); ctx.stroke();
         ctx.fillStyle = sec; traceDiamond(ctx, 0, 0, r * 0.68, r * 0.68); ctx.fill();
         ctx.fillStyle = '#ffffff'; traceStar4(ctx, 0, 0, r * 0.52, r * 0.52, r * 0.16); ctx.fill();
+      } else if (el === 'tech') {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.75, 0);
+        ctx.lineTo(r * 0.45, r * 0.60);
+        ctx.lineTo(-r * 1.25, r * 0.72);
+        ctx.lineTo(-r * 0.85, 0);
+        ctx.lineTo(-r * 1.25, -r * 0.72);
+        ctx.lineTo(r * 0.45, -r * 0.60);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        traceDiamond(ctx, r * 0.42, 0, r * 0.88, r * 0.28);
+        ctx.fill();
       } else if (p.kind === 'shard' || el === 'ice' || el === 'light' || el === 'lightning') {
         ctx.fillStyle = col; traceDiamond(ctx, r * 0.2, 0, r * 1.78, r * 0.66); ctx.fill();
         ctx.fillStyle = '#ffffff';
@@ -1858,9 +1872,9 @@
         const origType = isUlt
           ? ((f.hero && (f.hero.ultBeamOrigin || f.hero.beamOrigin)) || 'hands')
           : ((f.hero && f.hero.beamOrigin) || 'weapon');
-        const org = Rig ? Rig.getBeamOrigin(f, origType) : cPt;
+        const org = (Rig && origType === 'chest') ? Rig.getAnchor(f, 'chest') : (Rig ? Rig.getBeamOrigin(f, origType) : cPt);
         const ox = org.x;
-        const oy = org.y - hov;
+        const oy = origType === 'chest' ? org.y : (org.y - hov);
         const rr = (isUlt ? 28 : 17) * s * (0.82 + prog * 0.24) * (1 + Math.sin(t * 24) * 0.08);
         ctx.save();
         ctx.globalCompositeOperation = isLight ? 'source-over' : 'lighter';
