@@ -10,6 +10,11 @@
 
   const AHO = (global.AHO = global.AHO || {});
 
+  const SFX_COOLDOWN_MS = 45;
+  const MAX_VOICES = 8;
+  const lastPlayed = Object.create(null);
+  let _activeVoices = 0;
+
   let _ctx = null;
   let _noiseBuf = null;
   let _muted = false;
@@ -61,6 +66,7 @@
   }
 
   function tone(ctx, freq0, freq1, dur, type, gainPeak, delay) {
+    if (_activeVoices >= MAX_VOICES) return false;
     const t0 = ctx.currentTime + (delay || 0);
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
@@ -74,11 +80,29 @@
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     osc.connect(g);
     g.connect(ctx.destination);
-    osc.start(t0);
-    osc.stop(t0 + dur + 0.02);
+    _activeVoices += 1;
+    let counted = true;
+    const release = () => {
+      if (counted) {
+        counted = false;
+        _activeVoices = _activeVoices > 0 ? _activeVoices - 1 : 0;
+      }
+      try { osc.disconnect(); } catch (_) {}
+      try { g.disconnect(); } catch (_) {}
+    };
+    osc.onended = release;
+    try {
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    } catch (_) {
+      release();
+      return false;
+    }
+    return true;
   }
 
   function noise(ctx, dur, filterFreq, gainPeak, delay) {
+    if (_activeVoices >= MAX_VOICES) return false;
     const t0 = ctx.currentTime + (delay || 0);
     const src = ctx.createBufferSource();
     src.buffer = getNoiseBuffer(ctx);
@@ -92,14 +116,37 @@
     src.connect(flt);
     flt.connect(g);
     g.connect(ctx.destination);
-    src.start(t0);
-    src.stop(t0 + dur + 0.02);
+    _activeVoices += 1;
+    let counted = true;
+    const release = () => {
+      if (counted) {
+        counted = false;
+        _activeVoices = _activeVoices > 0 ? _activeVoices - 1 : 0;
+      }
+      try { src.disconnect(); } catch (_) {}
+      try { flt.disconnect(); } catch (_) {}
+      try { g.disconnect(); } catch (_) {}
+    };
+    src.onended = release;
+    try {
+      src.start(t0);
+      src.stop(t0 + dur + 0.02);
+    } catch (_) {
+      release();
+      return false;
+    }
+    return true;
   }
 
   function play(name, _opts) {
-    if (_muted || _volume <= 0.001) return false;
+    if (_muted || _volume <= 0.001 || !name || _activeVoices >= MAX_VOICES) return false;
     const ctx = ensureContext();
     if (!ctx || ctx.state === 'closed') return false;
+    const nowMs = (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
+      ? performance.now()
+      : Date.now();
+    const prevMs = lastPlayed[name];
+    if (prevMs !== undefined && nowMs >= prevMs && (nowMs - prevMs) < SFX_COOLDOWN_MS) return false;
     try {
       switch (name) {
         case 'swing':
@@ -162,6 +209,7 @@
         default:
           return false;
       }
+      lastPlayed[name] = nowMs;
       return true;
     } catch (_) {
       return false;

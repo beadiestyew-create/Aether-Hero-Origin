@@ -31,8 +31,48 @@
     energy: Object.freeze({ id: 'energy', name: 'Energi', core: '#fff0f7', mid: '#ff4da6', edge: '#9d174d' })
   });
 
+  const B_FAN_SPREADS = Object.freeze([-0.14, 0, 0.14]);
+  const G2_Y_OFFSETS = Object.freeze([-22, 22]);
+  const L2_SPECS = Object.freeze([
+    Object.freeze({ perp: -7, back: 0, spd: 920, delay: 0 }),
+    Object.freeze({ perp: 7, back: 16, spd: 860, delay: 0.08 })
+  ]);
+
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
+  }
+
+  function elemDmgMul(elem) {
+    return (elem === 'energy' || (typeof elem === 'string' && elem.toLowerCase() === 'energy')) ? 1.08 : 1.0;
+  }
+
+  function elemLightKbBase(elem, isHeavy) {
+    const isLight = elem === 'light' || (typeof elem === 'string' && elem.toLowerCase() === 'light');
+    if (!isLight) return 0;
+    const base = isHeavy ? 470 : 250;
+    return base * 1.2;
+  }
+
+  function applyElemHitEffect(attacker, target, elem) {
+    if (!elem || !attacker || !target) return;
+    const e = typeof elem === 'string' ? elem.toLowerCase() : '';
+    if (e === 'cosmic') {
+      const maxEn = Number.isFinite(attacker.maxEn) ? attacker.maxEn : 100;
+      const cur = Number.isFinite(attacker.en) ? attacker.en : 0;
+      attacker.en = clamp(cur + 6, 0, maxEn);
+    } else if (e === 'void') {
+      const cur = Number.isFinite(target.en) ? target.en : 0;
+      target.en = Math.max(0, cur - 10);
+    } else if (e === 'telekinesis' && !target.dead) {
+      const ax = Number.isFinite(attacker.x) ? attacker.x : 0;
+      const tx = Number.isFinite(target.x) ? target.x : 0;
+      const pullDir = ax >= tx ? 1 : -1;
+      const curVx = Number.isFinite(target.vx) ? target.vx : 0;
+      target.vx = curVx + pullDir * 120;
+      if (target.state === 'hitstun' && Number.isFinite(target.hitstunTimer)) {
+        target.hitstunTimer = Math.max(0, target.hitstunTimer + 0.06);
+      }
+    }
   }
 
   function getElementPalette(elemId) {
@@ -67,14 +107,19 @@
     const lv = Math.max(1, Math.min(5, Number(fighter && fighter.sorcery) || 1));
     const r = typeof rng === 'function' ? rng() : Math.random();
     if (lv >= 5) {
-      if (r < 0.25) return 'L1';
-      if (r < 0.52) return 'G1';
-      if (r < 0.80) return 'B2';
+      if (r < 0.20) return 'L1';
+      if (r < 0.38) return 'L2';
+      if (r < 0.56) return 'G1';
+      if (r < 0.72) return 'G2';
+      if (r < 0.86) return 'B3';
+      if (r < 0.94) return 'B2';
       return 'B1';
     }
     if (lv >= 3) {
-      if (r < 0.34) return 'G1';
-      if (r < 0.70) return 'B2';
+      if (r < 0.22) return 'G1';
+      if (r < 0.44) return 'G2';
+      if (r < 0.64) return 'B3';
+      if (r < 0.80) return 'B2';
       return 'B1';
     }
     return 'B1';
@@ -201,6 +246,85 @@
       };
       state.projectiles.push(p);
       spawned.push(p);
+    } else if (pattern === 'B3') {
+      const spd = 800;
+      const baseAng = Math.atan2(leadY - origin.y, leadX - origin.x);
+      for (let i = 0; i < B_FAN_SPREADS.length; i++) {
+        const ang = baseAng + B_FAN_SPREADS[i];
+        const p = {
+          id: `${state.seq}_b3_${i}`,
+          owner: attacker.side,
+          elem,
+          pattern: 'B3',
+          pal,
+          x: origin.x,
+          y: origin.y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          radius: 15,
+          life: 1.85,
+          maxLife: 1.85,
+          dmg: totalBase * 0.45,
+          hasHit: false
+        };
+        state.projectiles.push(p);
+        spawned.push(p);
+      }
+    } else if (pattern === 'G2') {
+      const spd = 780;
+      for (let i = 0; i < G2_Y_OFFSETS.length; i++) {
+        const sy = origin.y + G2_Y_OFFSETS[i];
+        const ang = Math.atan2(leadY - sy, leadX - origin.x);
+        const p = {
+          id: `${state.seq}_g2_${i}`,
+          owner: attacker.side,
+          elem,
+          pattern: 'G2',
+          pal,
+          x: origin.x,
+          y: sy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          radius: 17,
+          life: 1.85,
+          maxLife: 1.85,
+          dmg: totalBase * 0.6,
+          hasHit: false
+        };
+        state.projectiles.push(p);
+        spawned.push(p);
+      }
+    } else if (pattern === 'L2') {
+      const baseAng = Math.atan2(leadY - origin.y, leadX - origin.x);
+      const dirCos = Math.cos(baseAng);
+      const dirSin = Math.sin(baseAng);
+      const perpX = -dirSin;
+      const perpY = dirCos;
+      const fwdSign = leadX >= origin.x ? 1 : -1;
+      for (let i = 0; i < L2_SPECS.length; i++) {
+        const sp = L2_SPECS[i];
+        const sx = origin.x + perpX * sp.perp - fwdSign * sp.back;
+        const sy = origin.y + perpY * sp.perp;
+        const p = {
+          id: `${state.seq}_l2_${i}`,
+          owner: attacker.side,
+          elem,
+          pattern: 'L2',
+          pal,
+          x: sx,
+          y: sy,
+          vx: dirCos * sp.spd,
+          vy: dirSin * sp.spd,
+          radius: 15,
+          life: 1.75,
+          maxLife: 1.75,
+          delay: sp.delay,
+          dmg: totalBase * 0.6,
+          hasHit: false
+        };
+        state.projectiles.push(p);
+        spawned.push(p);
+      }
     } else {
       const spd = 840;
       const ang = Math.atan2(leadY - origin.y, leadX - origin.x);
@@ -300,15 +424,17 @@
         const winner = bs.p1Power >= bs.p2Power ? p1 : p2;
         const loser = winner === p1 ? p2 : p1;
         const winBeam = winner === p1 ? bs.p1Beam : bs.p2Beam;
-        engine.applyDamage(winner, loser, winBeam.dmg * 1.18, {
+        const bsRes = engine.applyDamage(winner, loser, winBeam.dmg * 1.18 * elemDmgMul(winBeam.elem), {
           tier: 'ult',
           isHeavy: true,
           isMelee: false,
           elem: winBeam.elem,
+          kbBase: elemLightKbBase(winBeam.elem, true),
           guardMulOverride: GUARD_BEAM_MUL,
           unparryable: true,
           noDodge: true
         });
+        if (bsRes && bsRes.hit) applyElemHitEffect(winner, loser, winBeam.elem);
         loser.vx = winner.facing * 520;
         loser.vy = Math.min(loser.vy, -320);
         loser.grounded = false;
@@ -409,15 +535,18 @@
         }
         if (hit) {
           pr.hasHit = true;
-          engine.applyDamage(attacker, target, pr.dmg, {
+          const prHeavy = pr.pattern === 'L1';
+          const prRes = engine.applyDamage(attacker, target, pr.dmg * elemDmgMul(pr.elem), {
             tier: 'sig',
-            isHeavy: pr.pattern === 'L1',
+            isHeavy: prHeavy,
             isMelee: false,
             elem: pr.elem,
+            kbBase: elemLightKbBase(pr.elem, prHeavy),
             guardMulOverride: GUARD_BEAM_MUL,
             unparryable: true,
             fromX: pr.x
           });
+          if (prRes && prRes.hit) applyElemHitEffect(attacker, target, pr.elem);
           if (pr.pattern !== 'G1') {
             state.projectiles.splice(i, 1);
           }
@@ -452,16 +581,18 @@
         const d = distPointToSeg(tc.x, tc.y, b.x, b.y, ex, ey);
         if (d <= b.width * 0.65 + tr) {
           b.hitDone = true;
-          engine.applyDamage(attacker, target, b.dmg, {
+          const bRes = engine.applyDamage(attacker, target, b.dmg * elemDmgMul(b.elem), {
             tier: 'ult',
             isHeavy: true,
             isMelee: false,
             elem: b.elem,
+            kbBase: elemLightKbBase(b.elem, true),
             guardMulOverride: GUARD_BEAM_MUL,
             unparryable: true,
             noDodge: true,
             fromX: b.x
           });
+          if (bRes && bRes.hit) applyElemHitEffect(attacker, target, b.elem);
           engine._emit('impactFrame', { dur: 0.052, dark: true });
         }
       }

@@ -246,8 +246,9 @@
       let duel = null;
       let visuals = { p1: null, p2: null };
       let lastFrameDt = 0;
+      let historySaved = false;
 
-      const MOVE_KEYS = { KeyZ: 'jab', KeyX: 'kick', KeyC: 'spin_slash', KeyV: 'salto_flip' };
+      const MOVE_KEYS = { KeyZ: 'jab', KeyX: 'kick', KeyC: 'spin_slash', KeyV: 'salto_flip', KeyB: 'master' };
       const TRAIL_MAX = 7;
       const TRAIL_COLORS = {
         andre: { core: '#F9C251', edge: '#A855F7', mid: '#F5B841' },
@@ -751,6 +752,7 @@
       function initDuel() {
         const p1Id = PRESET_HERO[ui.p1Preset] || 'andre';
         const p2Id = PRESET_HERO[ui.p2Preset] || 'yaya_killer';
+        historySaved = false;
         EffectsV2.clear(fx);
         clearSpeedStreaks();
         duel = EngineV2.createDuel({
@@ -815,6 +817,18 @@
         odBadge.className = 'od-badge' + (od.level === 2 ? ' od2' : od.level === 4 ? ' od4' : '');
 
         if (duel.finished) {
+          if (!historySaved && Storage && typeof Storage.addHistory === 'function') {
+            historySaved = true;
+            Storage.addHistory({
+              p1: duel.p1.id,
+              p2: duel.p2.id,
+              winner: duel.winner,
+              duration: duel.time,
+              equalized: duel.equalized,
+              p1Dmg: duel.p1.stats.dmg,
+              p2Dmg: duel.p2.stats.dmg
+            });
+          }
           resultOverlay.classList.add('show');
           resultTitle.textContent = duel.finishReason === 'ko' ? 'K.O.!' : 'TIME UP!';
           const winF = duel.winner === 'p1' ? p1 : p2;

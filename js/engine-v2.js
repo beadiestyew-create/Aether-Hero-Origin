@@ -65,8 +65,21 @@
     jab: Object.freeze({ cost: 0, cd: 0.2, rate: 1.35, dmg: 0.6, step: 24, reach: 0.68, limb: 'handF' }),
     kick: Object.freeze({ cost: 0, cd: 0.9, rate: 1.1, dmg: 0.95, step: 60, reach: 0.74, limb: 'toeF', kb: 560 }),
     spin_slash: Object.freeze({ cost: 12, cd: 3.2, rate: 1, dmg: 1.9, step: 190, reachMul: 1.28, heavy: true, allAround: true, hitstop: 0.075 }),
+    master: Object.freeze({ cost: 22, cd: 5.5, rate: 1.15, dmg: 2.35, step: 220, reachMul: 1.38, kb: 540, heavy: true, allAround: false, hitstop: 0.085 }),
     salto_flip: Object.freeze({ cost: 10, cd: 2.4, duration: 0.75, invulnFrom: 0.1, invulnTime: 0.42, hop: 330 })
   });
+
+  // Spesifikasi spin_slash unarmed tanpa memutasi MOVES.spin_slash.
+  const UNARMED_SPIN_SPEC = Object.freeze({
+    cost: 12, cd: 3.2, rate: 1.15, dmg: 1.9, step: 190, reachMul: 1.0,
+    heavy: true, allAround: false, hitstop: 0.075, clipId: 'unarmed_3'
+  });
+
+  function canUseMaster(f) {
+    if (!f || f.dead) return false;
+    if (!f.weapon || f.weapon === 'none' || f.weaponThrown || f.disarmed) return false;
+    return (f.weaponLv || 1) >= 3;
+  }
 
   /* Bobot pukulan (light/med/heavy): hitstop & pushback dasar. Nilai yang sama
      dikirim ke VFX lewat event `hit` (weight) agar rasa layar konsisten. */
@@ -216,6 +229,7 @@
       jabCd: 0,
       kickCd: 0,
       spin_slashCd: 0,
+      masterCd: 0,
       salto_flipCd: 0,
       moveTimer: 0,
       jumpPower: safeNum(hero.jumpPower, 1.0),
@@ -376,7 +390,7 @@
         casts: 0,
         beams: 0,
         disarms: 0,
-        moves: { jab: 0, kick: 0, spin_slash: 0, salto_flip: 0 }
+        moves: { jab: 0, kick: 0, spin_slash: 0, master: 0, salto_flip: 0 }
       };
     }
 
@@ -503,9 +517,40 @@
       this._emit('swing', { side: f.side, clipId, step: idx, x: center.x, y: center.y });
     }
 
+    _getMoveSpec(f, name) {
+      if (name === 'spin_slash' && (!f || !f.weapon || f.weapon === 'none')) {
+        return UNARMED_SPIN_SPEC;
+      }
+      return MOVES[name] || null;
+    }
+
+    _masterClip(f) {
+      const Rig = this.Rig;
+      const hasClip = (id) => Boolean(id && Rig && typeof Rig.getClipMeta === 'function' && Rig.getClipMeta(id));
+      if (f.weapon === 'star_staff') {
+        return hasClip('staff_3') ? 'staff_3' : (hasClip('spin_slash') ? 'spin_slash' : 'unarmed_3');
+      }
+      if (f.weapon === 'scythe') {
+        return hasClip('scythe_3') ? 'scythe_3' : (hasClip('spin_slash') ? 'spin_slash' : 'unarmed_3');
+      }
+      if (f.weapon === 'cyan_sword') {
+        return hasClip('spin_slash') ? 'spin_slash' : ((f.clips && f.clips.combo && f.clips.combo[2]) || 'unarmed_3');
+      }
+      return hasClip('spin_slash') ? 'spin_slash' : ((f.clips && f.clips.combo && f.clips.combo[2]) || 'unarmed_3');
+    }
+
+    _moveClip(f, name) {
+      if (name === 'jab') return this._jabClip(f);
+      if (name === 'kick') return 'kick_front';
+      if (name === 'spin_slash') return (!f.weapon || f.weapon === 'none') ? UNARMED_SPIN_SPEC.clipId : 'spin_slash';
+      if (name === 'master') return this._masterClip(f);
+      return name;
+    }
+
     _startMove(f, name, od) {
-      const mv = MOVES[name];
+      const mv = this._getMoveSpec(f, name);
       if (!mv || f.dead || this.finished || !f.grounded) return false;
+      if (name === 'master' && !canUseMaster(f)) return false;
       const chaining = f.state === 'attack' && f.attack && f.attack.elapsed >= f.attack.cancelOn;
       const free = f.state === 'neutral' || f.state === 'walk' || f.state === 'run' || f.state === 'guard' || f.state === 'crouch';
       if (!(free || chaining) || f[name + 'Cd'] > 0 || f.en < mv.cost) return false;
@@ -527,18 +572,20 @@
         f.grounded = false;
         this._setClip(f, name);
       } else {
-        const meta = this.Rig.getClipMeta(name === 'jab' ? this._jabClip(f) : (name === 'kick' ? 'kick_front' : name));
+        const clipId = this._moveClip(f, name);
+        const meta = this.Rig.getClipMeta(clipId) || this.Rig.getClipMeta('unarmed_3');
         const dur = meta ? meta.duration : 0.48;
         const smearWin = extractSmearWindow(meta);
         const last = f.clips.combo.length - 1;
+        const resolvedClipId = meta ? meta.id : clipId;
         f.state = 'attack';
         f.comboResetTimer = COMBO_RESET_TIME;
         f.en = Math.min(f.maxEn, f.en + EN_GAIN.swing);
         f.attack = {
-          clipId: meta.id,
+          clipId: resolvedClipId,
           move: name,
           rate: mv.rate,
-          // Jab membuka kombo; kick dan spin_slash menutupnya.
+          // Jab membuka kombo; kick, spin_slash, dan master menutupnya.
           step: name === 'jab' ? 0 : last,
           elapsed: 0,
           duration: dur,
@@ -552,11 +599,11 @@
           isHeavy: Boolean(mv.heavy)
         };
         f.vx = f.facing * mv.step * od.spd;
-        this._setClip(f, meta.id);
+        this._setClip(f, resolvedClipId);
         const c = this.Rig.getAnchor(f, 'center');
-        this._emit('swing', { side: f.side, clipId: meta.id, step: f.attack.step, x: c.x, y: c.y });
+        this._emit('swing', { side: f.side, clipId: resolvedClipId, step: f.attack.step, x: c.x, y: c.y });
       }
-      this.metrics.moves[name] += 1;
+      this.metrics.moves[name] = (this.metrics.moves[name] || 0) + 1;
       this._emit('move', { side: f.side, move: name });
       return true;
     }
@@ -1046,7 +1093,7 @@
 
     getStrikeSegment(att) {
       const atk = att && att.attack;
-      const mv = atk && atk.move ? MOVES[atk.move] : null;
+      const mv = atk && atk.move ? this._getMoveSpec(att, atk.move) : null;
       const limb = mv && mv.limb;
       const hasWeap = !limb && Boolean(att && att.weapon && att.weapon !== 'none');
       const start = this.Rig.getAnchor(att, limb === 'toeF' ? 'hipF' : (hasWeap ? 'weaponGripF' : 'center'));
@@ -1145,8 +1192,13 @@
       }
 
       const spinReady = f.spin_slashCd <= 0 && f.en >= MOVES.spin_slash.cost && f.grounded;
+      const masterReady = canUseMaster(f) && f.masterCd <= 0 && f.en >= MOVES.master.cost && f.grounded;
       // Punish: lawan sedang pemulihan setelah ayunannya meleset (dikalibrasi per detik).
       const whiffed = opp.state === 'attack' && opp.attack && opp.attack.elapsed > opp.attack.hitOff;
+      if (masterReady && whiffed && dist <= fb.meleeReach * 1.35 && this.rng() < dtProb(0.32)) {
+        out.move = 'master';
+        return out;
+      }
       if (spinReady && whiffed && dist <= fb.meleeReach * 1.2 && this.rng() < dtProb(0.52)) {
         out.move = 'spin_slash';
         return out;
@@ -1175,7 +1227,8 @@
         if (f.basicCd <= 0 && ai.thinkTimer <= 0) {
           ai.thinkTimer = 0.38 + this.rng() * 0.34;
           const roll = this.rng();
-          if (dist < fb.height * 0.86 && f.kickCd <= 0 && roll < 0.45) out.move = 'kick';
+          if (masterReady && dist <= fb.meleeReach * 1.35 && roll > 0.94) out.move = 'master';
+          else if (dist < fb.height * 0.86 && f.kickCd <= 0 && roll < 0.45) out.move = 'kick';
           else if (spinReady && roll > 0.86) out.move = 'spin_slash';
           else if (f.jabCd <= 0 && roll < 0.48) out.move = 'jab';
           else out.attack = true;
@@ -1270,6 +1323,7 @@
       f.jabCd = Math.max(0, f.jabCd - dt);
       f.kickCd = Math.max(0, f.kickCd - dt);
       f.spin_slashCd = Math.max(0, f.spin_slashCd - dt);
+      f.masterCd = Math.max(0, f.masterCd - dt);
       f.salto_flipCd = Math.max(0, f.salto_flipCd - dt);
 
       if (f.comboResetTimer > 0) {
