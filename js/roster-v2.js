@@ -72,6 +72,27 @@
     patterns: SORCERY_PATTERNS[lv]
   })));
 
+  const ELEMENTS = Object.freeze([
+    Object.freeze({ id: 'fire', name: 'Api', color: '#ff6b2b', sec: '#ffd166', status: 'burn' }),
+    Object.freeze({ id: 'water', name: 'Air', color: '#0ea5e9', sec: '#bae6fd', status: 'push' }),
+    Object.freeze({ id: 'ice', name: 'Es', color: '#8be9fd', sec: '#dbeafe', status: 'slow' }),
+    Object.freeze({ id: 'lightning', name: 'Petir', color: '#5ce1ff', sec: '#ffffff', status: 'shock' }),
+    Object.freeze({ id: 'light', name: 'Cahaya', color: '#ffe58f', sec: '#ffffff', status: 'blind' }),
+    Object.freeze({ id: 'shadow', name: 'Bayangan', color: '#e11d48', sec: '#4c1d95', status: 'slow' }),
+    Object.freeze({ id: 'energy', name: 'Energi', color: '#ff4da6', sec: '#fff0f7', status: 'none' }),
+    Object.freeze({ id: 'wave', name: 'Gelombang', color: '#34d399', sec: '#a7f3d0', status: 'push' }),
+    Object.freeze({ id: 'void', name: 'Void', color: '#9d4edd', sec: '#e0aaff', status: 'pull' }),
+    Object.freeze({ id: 'cosmic', name: 'Kosmik', color: '#f5b841', sec: '#a855f7', status: 'none' }),
+    Object.freeze({ id: 'telekinesis', name: 'Telekinesis', color: '#f472b6', sec: '#fbcfe8', status: 'pull' })
+  ]);
+  const ELEMENT_MAP = Object.create(null);
+  for (let i = 0; i < ELEMENTS.length; i++) ELEMENT_MAP[ELEMENTS[i].id] = ELEMENTS[i];
+
+  function getElement(id) {
+    const k = String(id || 'energy').toLowerCase();
+    return ELEMENT_MAP[k === 'magic' ? 'energy' : k] || ELEMENT_MAP.energy;
+  }
+
   const WEAPON_LV_LABELS = Object.freeze(['Pemula', 'Ahli', 'Master']);
   const WEAPON_LV_MUL = Object.freeze([1.00, 1.00, 1.05, 1.10]);
   const WEAPON_LV = Object.freeze([1, 2, 3].map((lv) => Object.freeze({
@@ -550,6 +571,8 @@
     SORCERY_LV_MUL,
     SORCERY_PATTERNS,
     SORCERY_DIFF_BASE,
+    ELEMENTS,
+    getElement,
     WEAPON_LV,
     WEAPON_LV_LABELS,
     WEAPON_LV_MUL,

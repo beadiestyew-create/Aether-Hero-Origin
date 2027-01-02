@@ -285,8 +285,25 @@
       knockdownTimer: 0,
       getupTimer: 0,
       castLockTimer: 0,
+      castTotalDur: 0,
       castKind: null,
+      castElem: null,
+      castPattern: null,
+      lastSorceryPattern: null,
+      lastTkMove: null,
       pendingCast: null,
+      // Status elemen & CC (Fase 1)
+      burnTimer: 0,
+      burnTick: 0,
+      burnDps: 0,
+      burnAttacker: null,
+      slowTimer: 0,
+      shockTimer: 0,
+      stunTimer: 0,
+      blindTimer: 0,
+      ccImmuneTimer: 0,
+      tkHeld: false,
+      tkHeldTtl: 0,
       comboStep: 0,
       comboResetTimer: 0,
       comboTaken: 0,
@@ -458,7 +475,8 @@
 
     _baseMoveSpeed(f, od) {
       const spdScale = 0.85 + (f.speed / 100) * 0.42;
-      return 315 * spdScale * od.spd;
+      const slowMul = (f && (f.slowTimer || 0) > 0) ? 0.56 : 1.0;
+      return 315 * spdScale * od.spd * slowMul;
     }
 
     _runSpeed(f, od) {
@@ -737,21 +755,38 @@
       return { dur, delay: dur * antic };
     }
 
+    _cancelCast(f) {
+      if (!f) return;
+      const had = Boolean(f.pendingCast || f.state === 'cast');
+      f.pendingCast = null;
+      f.castKind = null;
+      f.castElem = null;
+      f.castPattern = null;
+      if (had && this.Sorcery && this.sorceryState && typeof this.Sorcery.cancelByOwner === 'function') {
+        this.Sorcery.cancelByOwner(this.sorceryState, f.side);
+      }
+    }
+
     _releasePendingCast(f, opp) {
       const pc = f && f.pendingCast;
       if (!pc) return null;
       f.pendingCast = null;
       if (!this.Sorcery || !this.sorceryState || this.finished || f.dead || !opp || opp.dead) return null;
       if (pc.kind === 'ult') {
-        const res = this.Sorcery.spawnUltBeam(this.sorceryState, f, opp, { elem: pc.elem });
+        const res = typeof this.Sorcery.spawnUlt === 'function'
+          ? this.Sorcery.spawnUlt(this.sorceryState, f, opp, { elem: pc.elem, rng: this.rng }, this)
+          : this.Sorcery.spawnUltBeam(this.sorceryState, f, opp, { elem: pc.elem });
         if (!res) return null;
         f.stats.beams += 1;
         this.metrics.beams += 1;
-        this._emit('beam', { side: f.side, elem: res.elem, x: res.origin.x, y: res.origin.y });
+        this._emit('beam', { side: f.side, elem: res.elem, x: res.origin.x, y: res.origin.y, isBeam: res.isBeam !== false });
         return res;
       }
-      const res = this.Sorcery.spawnSig(this.sorceryState, f, opp, { rng: this.rng, pattern: pc.pattern, elem: pc.elem });
+      const res = this.Sorcery.spawnSig(this.sorceryState, f, opp, { rng: this.rng, pattern: pc.pattern, elem: pc.elem, force: pc.force }, this);
       if (!res) return null;
+      if (res.hold && res.hold > f.castLockTimer) {
+        f.castLockTimer = res.hold;
+      }
       f.stats.casts += 1;
       this.metrics.casts += 1;
       this._emit('cast', { side: f.side, elem: res.elem, pattern: res.pattern, x: res.origin.x, y: res.origin.y });
@@ -763,10 +798,11 @@
       const f = side === 'p1' ? this.p1 : this.p2;
       const opp = this._other(f);
       const o = opts || {};
-      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun' || f.state === 'getup' || f.state === 'cast') return null;
+      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun' || f.state === 'getup' || f.state === 'cast' || f.state === 'stun' || f.state === 'held') return null;
       if (!o.force && (f.sigCd > 0 || f.en < this.Sorcery.SIG_COST)) return null;
-      const chosenPattern = o.pattern || this.Sorcery.chooseSigPattern(f, this.rng);
+      const chosenPattern = o.pattern || this.Sorcery.chooseSigPattern(f, this.rng, opp, null, FLOOR_Y);
       if (!chosenPattern) return null;
+      const chosenElem = o.elem || this.Sorcery.pickElement(f, (this.sorceryState.seq || 0) + 1);
       const od = getOverdrive(this.time);
       const timing = this._castTiming('cast_sig', 0.42, 0.30);
       f.en = Math.max(0, f.en - (o.force ? Math.min(f.en, this.Sorcery.SIG_COST) : this.Sorcery.SIG_COST));
@@ -776,11 +812,16 @@
       f.vx *= 0.22;
       f.state = 'cast';
       f.castKind = 'sig';
+      f.castElem = chosenElem;
+      f.castPattern = chosenPattern;
+      f.castTotalDur = timing.dur;
       f.castLockTimer = timing.dur;
       f.facing = opp.x >= f.x ? 1 : -1;
-      f.pendingCast = { kind: 'sig', timer: timing.delay, pattern: chosenPattern, elem: o.elem || null };
+      f.pendingCast = { kind: 'sig', timer: timing.delay, pattern: chosenPattern, elem: chosenElem, force: Boolean(o.force) };
       this._setClip(f, 'cast_sig');
-      return { queued: true, kind: 'sig', pattern: chosenPattern, elem: o.elem || null, delay: timing.delay };
+      const org = this.Rig.getBeamOrigin(f, (f.hero && f.hero.beamOrigin) || 'weapon');
+      this._emit('sorcCastStart', { side: f.side, x: org.x, y: org.y - (f.hoverY || 0), elem: chosenElem, tier: 'sig' });
+      return { queued: true, kind: 'sig', pattern: chosenPattern, elem: chosenElem, delay: timing.delay };
     }
 
     triggerUlt(side, opts) {
@@ -788,8 +829,9 @@
       const f = side === 'p1' ? this.p1 : this.p2;
       const opp = this._other(f);
       const o = opts || {};
-      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun' || f.state === 'getup' || f.state === 'cast') return null;
+      if (!f || f.dead || f.state === 'knockdown' || f.state === 'hitstun' || f.state === 'getup' || f.state === 'cast' || f.state === 'stun' || f.state === 'held') return null;
       if (!o.force && (f.ultCd > 0 || f.en < this.Sorcery.ULT_COST)) return null;
+      const chosenElem = o.elem || this.Sorcery.pickElement(f, (this.sorceryState.seq || 0) + 1);
       const od = getOverdrive(this.time);
       const timing = this._castTiming('cast_ult', 0.65, 0.36);
       f.en = Math.max(0, f.en - (o.force ? Math.min(f.en, this.Sorcery.ULT_COST) : this.Sorcery.ULT_COST));
@@ -799,11 +841,16 @@
       f.vx *= 0.14;
       f.state = 'cast';
       f.castKind = 'ult';
+      f.castElem = chosenElem;
+      f.castPattern = null;
+      f.castTotalDur = timing.dur;
       f.castLockTimer = timing.dur;
       f.facing = opp.x >= f.x ? 1 : -1;
-      f.pendingCast = { kind: 'ult', timer: timing.delay, elem: o.elem || null };
+      f.pendingCast = { kind: 'ult', timer: timing.delay, elem: chosenElem };
       this._setClip(f, 'cast_ult');
-      return { queued: true, kind: 'ult', elem: o.elem || null, delay: timing.delay };
+      const org = this.Rig.getBeamOrigin(f, (f.hero && (f.hero.ultBeamOrigin || f.hero.beamOrigin)) || 'hands');
+      this._emit('sorcCastStart', { side: f.side, x: org.x, y: org.y - (f.hoverY || 0), elem: chosenElem, tier: 'ult' });
+      return { queued: true, kind: 'ult', elem: chosenElem, delay: timing.delay };
     }
 
     _startKnockdown(f, kbX, kbY) {
@@ -817,10 +864,9 @@
         if (f.vy < 0) f.grounded = false;
         return;
       }
+      this._cancelCast(f);
       f.state = 'knockdown';
       f.attack = null;
-      f.pendingCast = null;
-      f.castKind = null;
       f.guarding = false;
       f.tumble = true;
       f.knockdownTimer = 0.92;
@@ -880,10 +926,10 @@
         }
         target.hp = 0;
         target.dead = true;
+        this._cancelCast(target);
         target.state = 'ko';
         target.attack = null;
-        target.pendingCast = null;
-        target.castKind = null;
+        target.tkHeld = false;
         target.guarding = false;
         this._setClip(target, 'knockdown');
         if (!this.finished) {
@@ -1051,10 +1097,9 @@
         } else {
           target.vx = kbX;
           target.hitstunTimer = isCrit ? 0.36 : 0.28;
+          this._cancelCast(target);
           target.state = 'hitstun';
           target.attack = null;
-          target.pendingCast = null;
-          target.castKind = null;
           this._setClip(target, 'hit_stagger');
           this.hitstop = Math.max(this.hitstop, hitStop);
           if (isCrit) {
@@ -1067,7 +1112,29 @@
         this._emit('guard', { side: target.side, dmg: Math.round(dmg), x: tc.x, y: tc.y });
       }
 
-      const rawResult = this._applyRawDamage(attacker, target, dmg, 'melee');
+      if (cleanHit && !isMelee && attacker && this.Roster && typeof this.Roster.getElement === 'function') {
+        const elInfo = this.Roster.getElement(elem);
+        const st = elInfo && elInfo.status;
+        if (st === 'burn') {
+          target.burnTimer = Math.max(target.burnTimer || 0, o.tier === 'ult' ? 3.2 : 1.8);
+          target.burnDps = Math.max(target.burnDps || 0, (attacker.baseAtk || 400) * 0.22 * od.dmg);
+          target.burnAttacker = attacker;
+        } else if (st === 'slow') {
+          target.slowTimer = Math.max(target.slowTimer || 0, o.tier === 'ult' ? 2.6 : 1.3);
+        } else if (st === 'shock' && (o.tier === 'sig' || o.tier === 'ult')) {
+          this._cancelCast(target);
+          target.stunTimer = Math.max(target.stunTimer || 0, o.tier === 'ult' ? 0.55 : 0.24);
+          target.shockTimer = 0.65;
+          if (!target.dead && target.state !== 'knockdown' && target.state !== 'ko') {
+            target.state = 'stun';
+            target.attack = null;
+          }
+        } else if (st === 'blind' && (o.tier === 'sig' || o.tier === 'ult')) {
+          target.blindTimer = Math.max(target.blindTimer || 0, o.tier === 'ult' ? 2.2 : 1.35);
+        }
+      }
+
+      const rawResult = this._applyRawDamage(attacker, target, dmg, isMelee ? 'melee' : 'sorcery');
       if (rawResult === 'ko' && !target.dead) target.dead = true;
       if (rawResult === 'ko' && target.state !== 'ko') target.state = 'ko';
 
@@ -1083,7 +1150,11 @@
         crit: isCrit,
         guarded: !cleanHit,
         heavy: isHeavy,
+        isMelee,
+        elem,
         weight,
+        kbX,
+        kbY,
         x: tc.x,
         y: tc.y
       });
@@ -1378,11 +1449,25 @@
         if (f.comboLandedTimer <= 0) f.comboLanded = 0;
       }
 
+      if (f.slowTimer > 0) f.slowTimer = Math.max(0, f.slowTimer - dt);
+      if (f.shockTimer > 0) f.shockTimer = Math.max(0, f.shockTimer - dt);
+      if (f.blindTimer > 0) f.blindTimer = Math.max(0, f.blindTimer - dt);
+      if (f.ccImmuneTimer > 0) f.ccImmuneTimer = Math.max(0, f.ccImmuneTimer - dt);
+
       if (!f.dead) {
         // Passive EN regen & Regen trait
         f.en = Math.min(f.maxEn, f.en + (f.enRegen * 0.42) * od.en * dt);
         const heal = this.Traits.calcRegen(f, dt, od.heal);
         if (heal > 0) f.hp = Math.min(f.maxHp, f.hp + heal);
+        if (f.burnTimer > 0) {
+          f.burnTimer = Math.max(0, f.burnTimer - dt);
+          f.burnTick += dt;
+          if (f.burnTick >= 0.35) {
+            f.burnTick = 0;
+            this._applyRawDamage(f.burnAttacker || opp, f, (f.burnDps || 12) * 0.35, 'burn');
+            if (f.dead) return;
+          }
+        }
       }
 
       // Compute input if AI
@@ -1432,6 +1517,25 @@
           f.facing = toOpp;
           this._setClip(f, idleClip(f));
         }
+      } else if (f.state === 'held') {
+        f.vx = 0;
+        f.vy = 0;
+        f.tkHeldTtl = Math.max(0, (f.tkHeldTtl || 0) - dt);
+        this._setClip(f, 'hit_stagger');
+        if (f.tkHeldTtl <= 0 || !f.tkHeld) {
+          f.tkHeld = false;
+          f.state = 'neutral';
+          this._setClip(f, idleClip(f));
+        }
+        return;
+      } else if (f.state === 'stun') {
+        f.vx *= Math.pow(0.08, dt);
+        f.stunTimer = Math.max(0, (f.stunTimer || 0) - dt);
+        this._setClip(f, 'hit_stagger');
+        if (f.stunTimer <= 0) {
+          f.state = 'neutral';
+          this._setClip(f, idleClip(f));
+        }
       } else if (f.state === 'hitstun') {
         f.vx *= Math.pow(0.10, dt);
         f.hitstunTimer -= dt;
@@ -1462,6 +1566,8 @@
         if (f.castLockTimer <= 0) {
           f.state = 'neutral';
           f.castKind = null;
+          f.castElem = null;
+          f.castPattern = null;
           f.pendingCast = null;
         }
       } else if (f.state === 'dash') {
@@ -1590,7 +1696,7 @@
       const a = this.p1;
       const b = this.p2;
       if (a.state === 'knockdown' || b.state === 'knockdown' || a.dead || b.dead) return;
-      if (a.state === 'evade' || b.state === 'evade') return;
+      if (a.state === 'evade' || b.state === 'evade' || a.state === 'held' || b.state === 'held') return;
       if (Math.abs(a.y - b.y) > 95) return;
 
       const minDist = (this.Rig.getBounds(a).radius + this.Rig.getBounds(b).radius) * 1.58;
